@@ -25,6 +25,14 @@ export class NotificationResponseDto {
   @Expose()
   orderId!: number | null;
 
+  @ApiProperty({ example: 12, nullable: true })
+  @Expose()
+  adId!: number | null;
+
+  @ApiProperty({ example: 'iphone-15-pro-max-1782382000000', nullable: true })
+  @Expose()
+  adSlug!: string | null;
+
   @ApiProperty({ example: null, nullable: true, description: 'null = unread' })
   @Expose()
   readAt!: Date | null;

@@ -28,7 +28,7 @@ export class OrdersService {
     @InjectRepository(Advertisement)
     private readonly adRepository: Repository<Advertisement>,
     private readonly notificationsService: NotificationsService,
-  ) {}
+  ) { }
 
   // ── Create ────────────────────────────────────────────────────────────────
 
@@ -71,6 +71,8 @@ export class OrdersService {
       'New Order Received',
       `${full.buyer.firstName} ${full.buyer.lastName} placed an order for "${full.ad.title}".`,
       full.id,
+      full.ad.id,
+      full.ad.slug,
     );
 
     return plainToInstance(OrderResponseDto, full, {
@@ -122,6 +124,8 @@ export class OrdersService {
       'Order Shipped',
       `Your order for "${shipped.ad.title}" has been shipped!`,
       shipped.id,
+      shipped.ad.id,
+      shipped.ad.slug,
     );
 
     return plainToInstance(OrderResponseDto, shipped, {
@@ -155,6 +159,8 @@ export class OrdersService {
       'Order Cancelled',
       `${cancelled.buyer.firstName} ${cancelled.buyer.lastName} cancelled their order for "${cancelled.ad.title}".`,
       cancelled.id,
+      cancelled.ad.id,
+      cancelled.ad.slug,
     );
 
     return plainToInstance(OrderResponseDto, cancelled, {

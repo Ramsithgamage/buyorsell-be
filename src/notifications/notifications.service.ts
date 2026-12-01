@@ -40,6 +40,8 @@ export class NotificationsService {
     title: string,
     body: string,
     orderId?: number,
+    adId?: number,
+    adSlug?: string,
   ): Promise<void> {
     try {
       const notification = this.notificationRepository.create({
@@ -48,6 +50,8 @@ export class NotificationsService {
         title,
         body,
         orderId: orderId ?? null,
+        adId: adId ?? null,
+        adSlug: adSlug ?? null,
         readAt: null,
       });
 

@@ -10,6 +10,7 @@ import {
 import { Expose } from 'class-transformer';
 import { User } from '../../users/entities/user.entity';
 import { Order } from '../../orders/entities/order.entity';
+import { Advertisement } from '../../advertisements/entities/advertisement.entity';
 import { NotificationType } from '../../common/enums/notification-type.enum';
 
 @Entity('notifications')
@@ -38,6 +39,21 @@ export class Notification {
   @ManyToOne(() => Order, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'order_id' })
   order!: Order | null;
+
+  // ── Denormalized advertisement deep-link (nullable) ───────────────
+  // adSlug survives ad deletion so the UI can still show a fallback.
+
+  @Expose()
+  @Column({ name: 'ad_id', type: 'int', nullable: true })
+  adId!: number | null;
+
+  @ManyToOne(() => Advertisement, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'ad_id' })
+  ad!: Advertisement | null;
+
+  @Expose()
+  @Column({ name: 'ad_slug', type: 'varchar', length: 300, nullable: true })
+  adSlug!: string | null;
 
   // ── Payload ───────────────────────────────────────────────────
 
