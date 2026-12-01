@@ -17,6 +17,7 @@ describe('AdvertisementsController', () => {
   const mockAdsService = () => ({
     findAll: jest.fn(),
     findOne: jest.fn(),
+    findBySlug: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     remove: jest.fn(),
@@ -104,6 +105,20 @@ describe('AdvertisementsController', () => {
         'advertisements_list_cat_3_q_iphone%2013_p_1_l_10',
       );
       expect(service.findAll).toHaveBeenCalledWith(query);
+    });
+  });
+
+  describe('findBySlug', () => {
+    it('should return the advertisement for the given slug', async () => {
+      service.findBySlug.mockResolvedValue({
+        id: 1,
+        title: 'Ad 1',
+        slug: 'ad-1',
+      } as Advertisement);
+
+      const result = await controller.findBySlug('ad-1');
+      expect(service.findBySlug).toHaveBeenCalledWith('ad-1');
+      expect(result.title).toBe('Ad 1');
     });
   });
 

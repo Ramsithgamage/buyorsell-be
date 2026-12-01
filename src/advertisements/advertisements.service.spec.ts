@@ -136,19 +136,16 @@ describe('AdvertisementsService', () => {
         title: 'Old Title',
         userId: 1,
         categoryId: 1,
+        slug: 'old-title-123',
       } as Advertisement;
       const dto = { title: 'New Title' };
-      const updatedAd = {
-        ...mockAd,
-        title: 'New Title',
-        slug: 'new-title-123',
-      };
 
       adRepository.findOne.mockResolvedValue(mockAd);
-      adRepository.save.mockResolvedValue(updatedAd);
+      adRepository.save.mockImplementation(async (ad) => ad as Advertisement);
 
       const result = await service.update(1, dto, 1);
       expect(result.title).toBe('New Title');
+      expect(result.slug).toBe('old-title-123'); // slug is immutable
     });
 
     it('should throw ForbiddenException if user does not own the advertisement', async () => {
@@ -164,6 +161,28 @@ describe('AdvertisementsService', () => {
 
       await expect(service.update(1, dto, 1)).rejects.toThrow(
         ForbiddenException,
+      );
+    });
+  });
+
+  describe('findBySlug', () => {
+    it('should return the advertisement matching the slug', async () => {
+      const mockAd = { id: 1, slug: 'iphone-15-123' } as Advertisement;
+      adRepository.findOne.mockResolvedValue(mockAd);
+
+      await expect(service.findBySlug('iphone-15-123')).resolves.toBe(mockAd);
+      expect(adRepository.findOne).toHaveBeenCalledWith({
+        where: { slug: 'iphone-15-123' },
+        relations: { user: true, category: true },
+        withDeleted: true,
+      });
+    });
+
+    it('should throw NotFoundException if the slug does not exist', async () => {
+      adRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.findBySlug('missing')).rejects.toThrow(
+        NotFoundException,
       );
     });
   });

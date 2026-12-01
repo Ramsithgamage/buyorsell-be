@@ -187,6 +187,18 @@ export class AdvertisementsService {
     return ad;
   }
 
+  async findBySlug(slug: string): Promise<Advertisement> {
+    const ad = await this.adRepository.findOne({
+      where: { slug },
+      relations: { user: true, category: true },
+      withDeleted: true,
+    });
+    if (!ad) {
+      throw new NotFoundException(`Advertisement with slug "${slug}" not found.`);
+    }
+    return ad;
+  }
+
   async update(
     id: number,
     dto: UpdateAdDto,
@@ -212,8 +224,8 @@ export class AdvertisementsService {
     }
 
     if (dto.title) {
+      // Slug is intentionally immutable so notification deep-links never break.
       ad.title = dto.title;
-      ad.slug = this.generateUniqueSlug(dto.title);
     }
 
     if (dto.description !== undefined) ad.description = dto.description;

@@ -21,6 +21,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { OrdersService } from './orders.service';
@@ -42,9 +45,12 @@ export class OrdersController {
   // ── POST /orders ──────────────────────────────────────────────────────────
 
   @Post()
-  @ApiOperation({ summary: 'Place an order on an advertisement' })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.USER)
+  @ApiOperation({ summary: 'Place an order on an advertisement (USER role only)' })
   @ApiResponse({ status: 201, type: OrderResponseDto })
   @ApiResponse({ status: 400, description: 'Ad inactive or self-order attempt' })
+  @ApiResponse({ status: 403, description: 'Only users with the USER role can place orders' })
   @ApiResponse({ status: 404, description: 'Advertisement not found' })
   async create(
     @Body() dto: CreateOrderDto,

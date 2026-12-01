@@ -103,6 +103,16 @@ export class AdvertisementsController {
     return paginatedResponse;
   }
 
+  @Get('slug/:slug')
+  @ApiParam({ name: 'slug', type: String })
+  @ApiOperation({ summary: 'Get a specific advertisement by slug' })
+  @ApiResponse({ status: 200, type: AdResponseDto })
+  @ApiResponse({ status: 404, description: 'Advertisement not found' })
+  async findBySlug(@Param('slug') slug: string): Promise<AdResponseDto> {
+    const ad = await this.adsService.findBySlug(slug);
+    return plainToInstance(AdResponseDto, ad);
+  }
+
   @Get(':id')
   @ApiParam({ name: 'id', type: Number })
   @ApiOperation({ summary: 'Get a specific advertisement' })
