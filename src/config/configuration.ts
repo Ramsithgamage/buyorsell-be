@@ -65,6 +65,12 @@ export const validationSchema = Joi.object({
 
   // Server Configuration
   PORT: Joi.number().default(3000).required(),
+
+  // Bidding Configuration
+  // Days a seller can still accept a bid after bidding ends (expires_at).
+  BIDDING_DECISION_WINDOW_DAYS: Joi.number().integer().min(1).max(90).default(7),
+  // Furthest-out expires_at a seller may set, in days from now.
+  BIDDING_MAX_DURATION_DAYS: Joi.number().integer().min(1).max(365).default(90),
 }).unknown(true);
 
 export interface EnvironmentVariables {
@@ -98,4 +104,8 @@ export interface EnvironmentVariables {
 
   // Server
   PORT: number;
+
+  // Bidding
+  BIDDING_DECISION_WINDOW_DAYS: number;
+  BIDDING_MAX_DURATION_DAYS: number;
 }

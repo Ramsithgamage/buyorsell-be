@@ -73,6 +73,21 @@ export class Order {
   })
   status!: OrderStatus;
 
+  // Bidding (null for ordinary orders). Intentionally not @Expose()d yet;
+  // they are added to OrderResponseDto in a later phase.
+  /** DECIMAL(12,2) returned as a string by the driver. */
+  @Column({
+    name: 'agreed_price',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+  })
+  agreedPrice!: string | null;
+
+  @Column({ name: 'bid_id', type: 'int', nullable: true, unique: true })
+  bidId!: number | null;
+
   // ── Timestamps ───────────────────────────────────────────────
 
   @Expose()

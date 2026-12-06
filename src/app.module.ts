@@ -19,6 +19,7 @@ import { PromotionalAdsModule } from './promotional-ads/promotional-ads.module';
 import { OrdersModule } from './orders/orders.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WishlistModule } from './wishlist/wishlist.module';
+import { BiddingModule } from './bidding/bidding.module';
 
 @Module({
   imports: [
@@ -96,6 +97,7 @@ import { WishlistModule } from './wishlist/wishlist.module';
     OrdersModule,
     NotificationsModule,
     WishlistModule,
+    BiddingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -12,6 +12,8 @@ import { PromotionalAd } from '../promotional-ads/entities/promotional-ad.entity
 import { Order } from '../orders/entities/order.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { WishlistItem } from '../wishlist/entities/wishlist-item.entity';
+import { AdBidding } from '../bidding/entities/ad-bidding.entity';
+import { Bid } from '../bidding/entities/bid.entity';
 
 dotenv.config();
 
@@ -41,6 +43,8 @@ export const AppDataSource = new DataSource({
     Order,
     Notification,
     WishlistItem,
+    AdBidding,
+    Bid,
   ],
   migrations: [__dirname + '/migrations/*.ts'],
   synchronize: false,
