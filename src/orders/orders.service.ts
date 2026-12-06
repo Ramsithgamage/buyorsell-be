@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Order } from './entities/order.entity';
 import { Advertisement } from '../advertisements/entities/advertisement.entity';
+import { AdBidding } from '../bidding/entities/ad-bidding.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { GetOrdersDto } from './dto/get-orders.dto';
 import { OrderStatus } from '../common/enums/order-status.enum';
@@ -27,6 +28,8 @@ export class OrdersService {
     private readonly orderRepository: Repository<Order>,
     @InjectRepository(Advertisement)
     private readonly adRepository: Repository<Advertisement>,
+    @InjectRepository(AdBidding)
+    private readonly biddingRepository: Repository<AdBidding>,
     private readonly notificationsService: NotificationsService,
   ) { }
 
@@ -47,6 +50,12 @@ export class OrdersService {
     }
     if (ad.userId === buyerId) {
       throw new ForbiddenException('You cannot place an order on your own advertisement.');
+    }
+    // Bid-enabled ads are sold only through accepted bids.
+    if (await this.biddingRepository.exists({ where: { adId: ad.id } })) {
+      throw new BadRequestException(
+        'This advertisement is sold through bidding. Place a bid instead of ordering directly.',
+      );
     }
 
     const order = this.orderRepository.create({

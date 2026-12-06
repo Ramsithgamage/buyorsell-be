@@ -10,6 +10,7 @@ import {
 import { AdvertisementsService } from './advertisements.service';
 import { Advertisement } from './entities/advertisement.entity';
 import { CategoriesService } from '../categories/categories.service';
+import { BiddingService } from '../bidding/bidding.service';
 import { Category } from '../categories/entities/category.entity';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -18,6 +19,11 @@ describe('AdvertisementsService', () => {
   let service: AdvertisementsService;
   let adRepository: jest.Mocked<Repository<Advertisement>>;
   let categoriesService: jest.Mocked<CategoriesService>;
+  let biddingService: {
+    parseConfig: jest.Mock;
+    createForAd: jest.Mock;
+    assertPriceCompatible: jest.Mock;
+  };
 
   let mockManager: any;
 
@@ -57,6 +63,14 @@ describe('AdvertisementsService', () => {
           useFactory: mockCategoriesService,
         },
         {
+          provide: BiddingService,
+          useValue: {
+            parseConfig: jest.fn(),
+            createForAd: jest.fn(),
+            assertPriceCompatible: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
           provide: DataSource,
           useFactory: mockDataSource,
         },
@@ -66,6 +80,7 @@ describe('AdvertisementsService', () => {
     service = module.get<AdvertisementsService>(AdvertisementsService);
     adRepository = module.get(getRepositoryToken(Advertisement));
     categoriesService = module.get(CategoriesService);
+    biddingService = module.get(BiddingService);
   });
 
   describe('create', () => {
@@ -126,6 +141,109 @@ describe('AdvertisementsService', () => {
       categoriesService.findById.mockRejectedValue(new NotFoundException());
 
       await expect(service.create(dto, 1)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('create with bidding', () => {
+    const baseDto = {
+      title: 'Vintage Camera',
+      description: 'Works',
+      price: 500,
+      categoryId: 1,
+    };
+    const parsed = { minPrice: '300.00', expiresAt: null };
+
+    beforeEach(() => {
+      categoriesService.findById.mockResolvedValue({
+        id: 1,
+        isActive: true,
+      } as Category);
+      adRepository.create.mockImplementation((v: any) => v);
+    });
+
+    it('creates the ad and its bidding row in one transaction', async () => {
+      biddingService.parseConfig.mockReturnValue(parsed);
+      mockManager.save.mockResolvedValue({ id: 9, ...baseDto });
+
+      const result = await service.create(
+        {
+          ...baseDto,
+          biddingEnabled: true,
+          bidMinPrice: '300',
+        } as any,
+        1,
+      );
+
+      expect(biddingService.parseConfig).toHaveBeenCalledWith(
+        { minPrice: '300', expiresAt: undefined },
+        500,
+      );
+      expect(biddingService.createForAd).toHaveBeenCalledWith(
+        mockManager,
+        9,
+        parsed,
+      );
+      expect(adRepository.save).not.toHaveBeenCalled();
+      expect(result.id).toBe(9);
+    });
+
+    it('does not leak bidding fields into the Advertisement entity', async () => {
+      biddingService.parseConfig.mockReturnValue(parsed);
+      mockManager.save.mockResolvedValue({ id: 9 });
+
+      await service.create(
+        { ...baseDto, biddingEnabled: true, bidMinPrice: '300' } as any,
+        1,
+      );
+
+      const created = adRepository.create.mock.calls[0][0] as any;
+      expect(created).not.toHaveProperty('biddingEnabled');
+      expect(created).not.toHaveProperty('bidMinPrice');
+      expect(created).not.toHaveProperty('bidExpiresAt');
+    });
+
+    it('rejects invalid bidding config before saving anything', async () => {
+      biddingService.parseConfig.mockImplementation(() => {
+        throw new BadRequestException('minPrice cannot be higher');
+      });
+
+      await expect(
+        service.create(
+          { ...baseDto, biddingEnabled: true, bidMinPrice: '900' } as any,
+          1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(adRepository.save).not.toHaveBeenCalled();
+      expect(mockManager.save).not.toHaveBeenCalled();
+    });
+
+    it('skips bidding when biddingEnabled is false', async () => {
+      adRepository.save.mockResolvedValue({ id: 3 } as Advertisement);
+
+      await service.create(
+        { ...baseDto, biddingEnabled: false, bidMinPrice: '1' } as any,
+        1,
+      );
+
+      expect(biddingService.parseConfig).not.toHaveBeenCalled();
+      expect(biddingService.createForAd).not.toHaveBeenCalled();
+      expect(adRepository.save).toHaveBeenCalled();
+    });
+
+    it('update() refuses a price below the bidding minimum', async () => {
+      adRepository.findOne.mockResolvedValue({
+        id: 1,
+        userId: 1,
+        categoryId: 1,
+      } as Advertisement);
+      biddingService.assertPriceCompatible.mockRejectedValueOnce(
+        new BadRequestException('Price cannot be lower'),
+      );
+
+      await expect(service.update(1, { price: 10 }, 1)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(adRepository.save).not.toHaveBeenCalled();
     });
   });
 

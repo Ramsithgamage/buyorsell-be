@@ -1,8 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { OrdersService } from './orders.service';
 import { Order } from './entities/order.entity';
 import { Advertisement } from '../advertisements/entities/advertisement.entity';
+import { AdBidding } from '../bidding/entities/ad-bidding.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../common/enums/notification-type.enum';
 import { OrderStatus } from '../common/enums/order-status.enum';
@@ -12,6 +14,7 @@ describe('OrdersService – notification deep-link args', () => {
 
   const orderRepo = { create: jest.fn(), save: jest.fn(), findOne: jest.fn() };
   const adRepo = { findOne: jest.fn() };
+  const biddingRepo = { exists: jest.fn() };
   const notifications = { createNotification: jest.fn() };
 
   const ad = { id: 12, slug: 'iphone-15-123', title: 'iPhone', userId: 2 };
@@ -29,11 +32,13 @@ describe('OrdersService – notification deep-link args', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    biddingRepo.exists.mockResolvedValue(false);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrdersService,
         { provide: getRepositoryToken(Order), useValue: orderRepo },
         { provide: getRepositoryToken(Advertisement), useValue: adRepo },
+        { provide: getRepositoryToken(AdBidding), useValue: biddingRepo },
         { provide: NotificationsService, useValue: notifications },
       ],
     }).compile();
@@ -94,5 +99,15 @@ describe('OrdersService – notification deep-link args', () => {
       12,
       'iphone-15-123',
     );
+  });
+
+  it('create() rejects direct orders on bid-enabled ads', async () => {
+    adRepo.findOne.mockResolvedValue({ ...ad, isActive: true });
+    biddingRepo.exists.mockResolvedValue(true);
+
+    await expect(
+      service.create({ adId: 12, quantity: 1, address: 'addr' } as any, 1),
+    ).rejects.toThrow(BadRequestException);
+    expect(orderRepo.save).not.toHaveBeenCalled();
   });
 });

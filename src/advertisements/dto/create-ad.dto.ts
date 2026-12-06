@@ -9,7 +9,11 @@ import {
   ArrayMaxSize,
   IsOptional,
   IsBoolean,
+  IsDateString,
+  Matches,
+  ValidateIf,
 } from 'class-validator';
+import { MONEY_REGEX } from '../../common/utils/money';
 import { Type, Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -75,4 +79,45 @@ export class CreateAdDto {
   })
   @IsBoolean()
   isActive?: boolean;
+
+  // Flat bidding fields (the create endpoint is multipart/form-data, which
+  // does not carry nested objects reliably).
+
+  @ApiProperty({
+    example: false,
+    description: 'Enable minimum-price bidding for this ad',
+    default: false,
+    required: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  })
+  @IsBoolean()
+  biddingEnabled?: boolean;
+
+  @ApiProperty({
+    example: '450.00',
+    description:
+      'Minimum bid (DECIMAL(12,2) string). Required when biddingEnabled is true; must be <= price.',
+    required: false,
+  })
+  @ValidateIf((o: CreateAdDto) => o.biddingEnabled === true)
+  @Transform(({ value }) => (typeof value === 'number' ? String(value) : value))
+  @IsString()
+  @Matches(MONEY_REGEX, {
+    message: 'bidMinPrice must be a positive amount with at most 2 decimals.',
+  })
+  bidMinPrice?: string;
+
+  @ApiProperty({
+    example: '2026-12-31T18:30:00.000Z',
+    description: 'Optional bidding expiry (ISO 8601).',
+    required: false,
+  })
+  @IsOptional()
+  @IsDateString()
+  bidExpiresAt?: string;
 }

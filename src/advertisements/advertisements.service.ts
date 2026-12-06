@@ -17,6 +17,7 @@ import { AdvertisementArchive } from './entities/advertisement-archive.entity';
 import { CreateAdDto } from './dto/create-ad.dto';
 import { UpdateAdDto } from './dto/update-ad.dto';
 import { CategoriesService } from '../categories/categories.service';
+import { BiddingService } from '../bidding/bidding.service';
 import { GetAdvertisementsDto } from './dto/get-advertisements.dto';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -31,6 +32,7 @@ export class AdvertisementsService {
     private readonly adRepository: Repository<Advertisement>,
     private readonly categoriesService: CategoriesService,
     private readonly dataSource: DataSource,
+    private readonly biddingService: BiddingService,
   ) {}
 
   /**
@@ -91,6 +93,17 @@ export class AdvertisementsService {
       );
     }
 
+    // Bidding fields are not Advertisement columns: split them off the DTO.
+    const { biddingEnabled, bidMinPrice, bidExpiresAt, ...adFields } = dto;
+
+    // Validate bidding config up front, before any file is written.
+    const biddingConfig = biddingEnabled
+      ? this.biddingService.parseConfig(
+          { minPrice: bidMinPrice as string, expiresAt: bidExpiresAt },
+          dto.price,
+        )
+      : null;
+
     const imageUrls: string[] = dto.images || [];
 
     if (files && files.length > 0) {
@@ -115,14 +128,22 @@ export class AdvertisementsService {
 
     const slug = this.generateUniqueSlug(dto.title);
     const advertisement = this.adRepository.create({
-      ...dto,
+      ...adFields,
       images: imageUrls,
       slug,
       userId,
     });
 
     try {
-      return await this.adRepository.save(advertisement);
+      if (!biddingConfig) {
+        return await this.adRepository.save(advertisement);
+      }
+      // Ad + bidding row are created atomically.
+      return await this.dataSource.transaction(async (manager) => {
+        const saved = await manager.save(advertisement);
+        await this.biddingService.createForAd(manager, saved.id, biddingConfig);
+        return saved;
+      });
     } catch (err) {
       this.handleDbError(err);
     }
@@ -229,7 +250,11 @@ export class AdvertisementsService {
     }
 
     if (dto.description !== undefined) ad.description = dto.description;
-    if (dto.price !== undefined) ad.price = dto.price;
+    if (dto.price !== undefined) {
+      // Listing price may not drop below an existing bidding min price.
+      await this.biddingService.assertPriceCompatible(ad.id, dto.price);
+      ad.price = dto.price;
+    }
     if (dto.isActive !== undefined) ad.isActive = dto.isActive;
 
     const imageUrls: string[] = dto.images || ad.images || [];
