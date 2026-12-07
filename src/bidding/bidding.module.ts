@@ -4,18 +4,23 @@ import { AdBidding } from './entities/ad-bidding.entity';
 import { Bid } from './entities/bid.entity';
 import { BiddingService } from './bidding.service';
 import { BiddingController } from './bidding.controller';
+import { BidsService } from './bids.service';
+import { BidsController } from './bids.controller';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
- * Bidding module. Phase 2: seller setup + public summary.
- * Bid placement, accept/withdraw and the lifecycle cron arrive in later phases.
+ * Bidding module.
+ *  - Phase 2: seller setup + public summary (BiddingService / BiddingController)
+ *  - Phase 3: placing bids (BidsService / BidsController)
+ * Accept/withdraw/close and the lifecycle cron arrive in later phases.
  *
- * BiddingService depends only on entities, so AdvertisementsModule can import
- * this module without a circular dependency.
+ * Depends only on entities and NotificationsModule, so AdvertisementsModule can
+ * import this module without a circular dependency.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([AdBidding, Bid])],
-  controllers: [BiddingController],
-  providers: [BiddingService],
-  exports: [TypeOrmModule, BiddingService],
+  imports: [TypeOrmModule.forFeature([AdBidding, Bid]), NotificationsModule],
+  controllers: [BiddingController, BidsController],
+  providers: [BiddingService, BidsService],
+  exports: [TypeOrmModule, BiddingService, BidsService],
 })
 export class BiddingModule {}
