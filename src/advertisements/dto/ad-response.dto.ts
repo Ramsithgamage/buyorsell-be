@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Expose, Type } from 'class-transformer';
+import { Expose, Type, Transform, Exclude } from 'class-transformer';
+import { BiddingStatus } from '../../common/enums/bidding-status.enum';
 
 export class AdUserDto {
   @ApiProperty({ example: 'John' })
@@ -61,6 +62,26 @@ export class AdResponseDto {
   @ApiProperty({ example: true })
   @Expose()
   isActive!: boolean;
+
+  @ApiProperty({
+    example: false,
+    description: 'True when the seller enabled minimum-price bidding for this ad.',
+  })
+  @Expose()
+  @Transform(({ obj }) => Boolean(obj.bidding))
+  biddingEnabled!: boolean;
+
+  @ApiProperty({
+    example: false,
+    description: "True once a bid was accepted: show a 'Sold' label.",
+  })
+  @Expose()
+  @Transform(({ obj }) => obj.bidding?.status === BiddingStatus.ACCEPTED)
+  isSold!: boolean;
+
+  /** Raw relation is read by the transforms above but never serialised. */
+  @Exclude()
+  bidding?: unknown;
 
   @ApiProperty({ example: '2026-07-01T12:00:00.000Z' })
   @Expose()

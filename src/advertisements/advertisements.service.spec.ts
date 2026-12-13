@@ -291,7 +291,7 @@ describe('AdvertisementsService', () => {
       await expect(service.findBySlug('iphone-15-123')).resolves.toBe(mockAd);
       expect(adRepository.findOne).toHaveBeenCalledWith({
         where: { slug: 'iphone-15-123' },
-        relations: { user: true, category: true },
+        relations: { user: true, category: true, bidding: true },
         withDeleted: true,
       });
     });

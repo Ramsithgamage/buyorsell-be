@@ -57,7 +57,9 @@ import { BiddingModule } from './bidding/bidding.module';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => [
         {
-          ttl: configService.get<number>('THROTTLER_TTL') || 60,
+          // THROTTLER_TTL is configured in seconds; @nestjs/throttler v6
+          // expects milliseconds.
+          ttl: (configService.get<number>('THROTTLER_TTL') || 60) * 1000,
           limit: configService.get<number>('THROTTLER_LIMIT') || 10,
         },
       ],

@@ -9,4 +9,5 @@ export enum NotificationType {
   BID_REJECTED    = 'BID_REJECTED',
   BID_ENDED       = 'BID_ENDED',
   BID_EXPIRED     = 'BID_EXPIRED',
+  BID_WITHDRAWN   = 'BID_WITHDRAWN',
 }

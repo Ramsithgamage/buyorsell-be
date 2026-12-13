@@ -160,6 +160,7 @@ export class AdvertisementsService {
       .createQueryBuilder('ad')
       .leftJoinAndSelect('ad.user', 'user')
       .leftJoinAndSelect('ad.category', 'category')
+      .leftJoinAndSelect('ad.bidding', 'bidding')
       .where('ad.isActive = :isActive', { isActive: true })
       .orderBy('ad.createdAt', 'DESC');
 
@@ -199,7 +200,7 @@ export class AdvertisementsService {
   async findOne(id: number): Promise<Advertisement> {
     const ad = await this.adRepository.findOne({
       where: { id },
-      relations: { user: true, category: true },
+      relations: { user: true, category: true, bidding: true },
       withDeleted: true,
     });
     if (!ad) {
@@ -211,7 +212,7 @@ export class AdvertisementsService {
   async findBySlug(slug: string): Promise<Advertisement> {
     const ad = await this.adRepository.findOne({
       where: { slug },
-      relations: { user: true, category: true },
+      relations: { user: true, category: true, bidding: true },
       withDeleted: true,
     });
     if (!ad) {

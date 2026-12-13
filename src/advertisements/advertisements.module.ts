@@ -11,7 +11,9 @@ import { BiddingModule } from '../bidding/bidding.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Advertisement, AdvertisementArchive]),
-    CacheModule.register(),
+    // Global so BiddingModule can evict the cached ad lists when an ad is sold
+    // (the sold label is part of the list payload).
+    CacheModule.register({ isGlobal: true }),
     CategoriesModule,
     BiddingModule,
   ],

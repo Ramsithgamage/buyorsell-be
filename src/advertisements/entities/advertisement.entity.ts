@@ -6,11 +6,13 @@ import {
   UpdateDateColumn,
   Index,
   ManyToOne,
+  OneToOne,
   JoinColumn,
 } from 'typeorm';
 import { Expose } from 'class-transformer';
 import { Category } from '../../categories/entities/category.entity';
 import { User } from '../../users/entities/user.entity';
+import { AdBidding } from '../../bidding/entities/ad-bidding.entity';
 
 @Entity('advertisements')
 export class Advertisement {
@@ -59,6 +61,10 @@ export class Advertisement {
   @Expose()
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;
+
+  /** Inverse side; present only for bid-enabled ads and only when joined. */
+  @OneToOne(() => AdBidding, (bidding) => bidding.ad)
+  bidding?: AdBidding | null;
 
   @Expose()
   @CreateDateColumn({ name: 'created_at' })

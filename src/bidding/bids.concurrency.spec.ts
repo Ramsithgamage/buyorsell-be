@@ -17,6 +17,8 @@ import { Advertisement } from '../advertisements/entities/advertisement.entity';
 import { AdBidding } from './entities/ad-bidding.entity';
 import { Bid } from './entities/bid.entity';
 import { BidsService } from './bids.service';
+import { BidDecisionsService } from './bid-decisions.service';
+import { Order } from '../orders/entities/order.entity';
 import { BidStatus } from '../common/enums/bid-status.enum';
 import { BiddingStatus } from '../common/enums/bidding-status.enum';
 import { toCents } from '../common/utils/money';
@@ -29,6 +31,7 @@ suite('BidsService concurrency (MySQL)', () => {
 
   let ds: DataSource;
   let service: BidsService;
+  let decisions: BidDecisionsService;
   const tag = `it${Date.now()}`;
   const userIds: number[] = [];
   let categoryId: number;
@@ -84,6 +87,16 @@ suite('BidsService concurrency (MySQL)', () => {
       ds,
       config,
       notifications as any,
+    );
+    decisions = new BidDecisionsService(
+      ds.getRepository(Bid),
+      ds.getRepository(AdBidding),
+      ds.getRepository(Advertisement),
+      ds,
+      config,
+      notifications as any,
+      {} as any, // BiddingService is only used by closeBidding's summary
+      { clear: async () => undefined } as any, // ad-list cache
     );
     const cat = await ds
       .getRepository(Category)
@@ -184,5 +197,56 @@ suite('BidsService concurrency (MySQL)', () => {
     expect(snapshot.bidCount).toBe(1);
     expect(snapshot.highestBidId).toBe(pending[0].id);
     expect(snapshot.highestAmount).toBe(pending[0].amount);
+  });
+
+  it('accept racing 10 higher bids: exactly one order, no PENDING bid survives', async () => {
+    const adId = await mkBiddingAd();
+    const first = await mkUser('first');
+    const seller = (await ds.getRepository(Advertisement).findOneByOrFail({ id: adId })).userId;
+    const { bid: target } = await place(adId, first, '200.00', `${tag}-acc-first`);
+
+    const rivals: number[] = [];
+    for (let i = 0; i < 10; i++) rivals.push(await mkUser(`rival${i}`));
+
+    const results = await Promise.allSettled([
+      decisions.accept(target.id, seller),
+      ...rivals.map((id, i) =>
+        place(adId, id, `${300 + i}.00`, `${tag}-acc-rival-${i}`),
+      ),
+    ]);
+
+    // The accept always wins: its bid is PENDING and rivals are other buyers,
+    // so nobody can outdate it. Rivals either got in first (then rejected by
+    // the accept) or lose with a clean 409.
+    expect(results[0].status).toBe('fulfilled');
+    for (const r of results.slice(1)) {
+      if (r.status === 'rejected') expect((r.reason as any).getStatus?.()).toBe(409);
+    }
+
+    const bids = await ds.getRepository(Bid).find({ where: { adId } });
+    expect(bids.filter((b) => b.status === BidStatus.ACCEPTED)).toHaveLength(1);
+    expect(bids.filter((b) => b.status === BidStatus.PENDING)).toHaveLength(0);
+    expect(await ds.getRepository(Order).countBy({ adId })).toBe(1);
+    const snapshot = await ds.getRepository(AdBidding).findOneByOrFail({ adId });
+    expect(snapshot.status).toBe(BiddingStatus.ACCEPTED);
+    expect(snapshot.bidCount).toBe(0);
+  });
+
+  it('accept vs withdraw of the same bid: exactly one wins', async () => {
+    const adId = await mkBiddingAd();
+    const buyer = await mkUser('racer');
+    const seller = (await ds.getRepository(Advertisement).findOneByOrFail({ id: adId })).userId;
+    const { bid } = await place(adId, buyer, '250.00', `${tag}-race-key`);
+
+    const [acc, wd] = await Promise.allSettled([
+      decisions.accept(bid.id, seller),
+      decisions.withdraw(bid.id, buyer),
+    ]);
+
+    expect([acc.status, wd.status].filter((s) => s === 'fulfilled')).toHaveLength(1);
+    const orders = await ds.getRepository(Order).countBy({ adId });
+    expect(orders).toBe(acc.status === 'fulfilled' ? 1 : 0);
+    const final = await ds.getRepository(Bid).findOneByOrFail({ id: bid.id });
+    expect(final.status).toBe(acc.status === 'fulfilled' ? BidStatus.ACCEPTED : BidStatus.WITHDRAWN);
   });
 });

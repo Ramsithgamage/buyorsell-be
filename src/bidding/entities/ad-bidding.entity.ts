@@ -28,7 +28,10 @@ export class AdBidding {
   @PrimaryColumn({ name: 'ad_id', type: 'int' })
   adId!: number;
 
-  @OneToOne(() => Advertisement, { onDelete: 'CASCADE', nullable: false })
+  @OneToOne(() => Advertisement, (ad) => ad.bidding, {
+    onDelete: 'CASCADE',
+    nullable: false,
+  })
   @JoinColumn({ name: 'ad_id' })
   ad!: Advertisement;
 

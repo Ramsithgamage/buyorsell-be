@@ -67,6 +67,18 @@ export class OrderResponseDto {
   @Expose()
   status!: OrderStatus;
 
+  @ApiProperty({
+    example: '520.00',
+    nullable: true,
+    description: 'Price agreed via an accepted bid (DECIMAL(12,2) string). Null for ordinary orders.',
+  })
+  @Expose()
+  agreedPrice!: string | null;
+
+  @ApiProperty({ example: 31, nullable: true, description: 'Accepted bid that created this order.' })
+  @Expose()
+  bidId!: number | null;
+
   @ApiProperty({ example: '2026-10-22T10:00:00.000Z' })
   @Expose()
   createdAt!: Date;
