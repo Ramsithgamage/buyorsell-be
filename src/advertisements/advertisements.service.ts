@@ -18,6 +18,7 @@ import { CreateAdDto } from './dto/create-ad.dto';
 import { UpdateAdDto } from './dto/update-ad.dto';
 import { CategoriesService } from '../categories/categories.service';
 import { BiddingService } from '../bidding/bidding.service';
+import { BiddingCleanupService } from '../bidding/bidding-cleanup.service';
 import { GetAdvertisementsDto } from './dto/get-advertisements.dto';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -33,6 +34,7 @@ export class AdvertisementsService {
     private readonly categoriesService: CategoriesService,
     private readonly dataSource: DataSource,
     private readonly biddingService: BiddingService,
+    private readonly biddingCleanup: BiddingCleanupService,
   ) {}
 
   /**
@@ -289,7 +291,7 @@ export class AdvertisementsService {
   }
 
   async remove(id: number, user: JwtPayload): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    const removed = await this.dataSource.transaction(async (manager) => {
       const ad = await manager.findOne(Advertisement, { where: { id } });
 
       if (!ad) {
@@ -322,8 +324,14 @@ export class AdvertisementsService {
       });
 
       try {
+        // Bidders with a live bid are told after commit (bids cascade away).
+        const bidderIds = await this.biddingCleanup.collectPendingBidders(
+          manager,
+          id,
+        );
         await manager.save(archive);
         await manager.remove(ad);
+        return { bidderIds, title: ad.title };
       } catch (error) {
         this.logger.error(`Failed to archive advertisement ID ${id}`, error);
         throw new InternalServerErrorException(
@@ -331,5 +339,7 @@ export class AdvertisementsService {
         );
       }
     });
+
+    this.biddingCleanup.notifyAdRemoved(removed.bidderIds, removed.title);
   }
 }

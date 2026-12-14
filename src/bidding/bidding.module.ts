@@ -8,6 +8,8 @@ import { BiddingController } from './bidding.controller';
 import { BidsService } from './bids.service';
 import { BidsController } from './bids.controller';
 import { BidDecisionsService } from './bid-decisions.service';
+import { BiddingLifecycleService } from './bidding-lifecycle.service';
+import { BiddingCleanupService } from './bidding-cleanup.service';
 import {
   BidDecisionsController,
   SellerBiddingController,
@@ -19,7 +21,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
  *  - Phase 2: seller setup + public summary (BiddingService / BiddingController)
  *  - Phase 3: placing bids (BidsService / BidsController)
  *  - Phase 4: accept / withdraw / close + lists (BidDecisionsService)
- * The lifecycle cron arrives in Phase 5.
+ *  - Phase 5: time-driven lifecycle cron (BiddingLifecycleService) and the
+ *    ad-deletion hook (BiddingCleanupService)
  *
  * Depends only on entities and NotificationsModule, so AdvertisementsModule can
  * import this module without a circular dependency.
@@ -35,7 +38,19 @@ import { NotificationsModule } from '../notifications/notifications.module';
     SellerBiddingController,
     BidDecisionsController,
   ],
-  providers: [BiddingService, BidsService, BidDecisionsService],
-  exports: [TypeOrmModule, BiddingService, BidsService, BidDecisionsService],
+  providers: [
+    BiddingService,
+    BidsService,
+    BidDecisionsService,
+    BiddingLifecycleService,
+    BiddingCleanupService,
+  ],
+  exports: [
+    TypeOrmModule,
+    BiddingService,
+    BidsService,
+    BidDecisionsService,
+    BiddingCleanupService,
+  ],
 })
 export class BiddingModule {}

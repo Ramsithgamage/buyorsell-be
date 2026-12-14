@@ -21,6 +21,7 @@ import { OrderStatus } from '../common/enums/order-status.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BiddingService } from './bidding.service';
 import { deriveBiddingState } from './bidding-state';
+import { lapseDecisionWindow } from './bidding-transitions';
 import { AdBidding } from './entities/ad-bidding.entity';
 import { Bid } from './entities/bid.entity';
 import { BidResponseDto } from './dto/bid-response.dto';
@@ -436,29 +437,7 @@ export class BidDecisionsService {
     }
 
     // Persisted OPEN/ENDED but the decision window has passed: lapse now.
-    const pending = await m.find(Bid, {
-      where: { adId: bidding.adId, status: BidStatus.PENDING },
-      select: { id: true, buyerId: true },
-    });
-    if (pending.length) {
-      await m.update(
-        Bid,
-        { adId: bidding.adId, status: BidStatus.PENDING },
-        { status: BidStatus.EXPIRED },
-      );
-    }
-    await m.update(
-      AdBidding,
-      { adId: bidding.adId },
-      {
-        status: BiddingStatus.CLOSED,
-        decisionEndsAt: derived.decisionEndsAt,
-        highestBidId: null,
-        highestAmount: null,
-        bidCount: 0,
-      },
-    );
-    return pending;
+    return lapseDecisionWindow(m, bidding.adId, derived.decisionEndsAt);
   }
 
   /** Rebuilds highest_* and bid_count from PENDING bids (caller holds the lock). */

@@ -1,6 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Expose, Type, Transform, Exclude } from 'class-transformer';
 import { BiddingStatus } from '../../common/enums/bidding-status.enum';
+import { BiddingSummaryDto } from '../../bidding/dto/bidding-summary.dto';
+import {
+  buildBiddingSummary,
+  decisionWindowDaysFromEnv,
+} from '../../bidding/bidding-summary';
 
 export class AdUserDto {
   @ApiProperty({ example: 'John' })
@@ -100,4 +105,24 @@ export class AdResponseDto {
   @Expose()
   @Type(() => AdCategoryDto)
   category?: AdCategoryDto;
+}
+
+/**
+ * Single-ad payload (detail / slug endpoints). Adds a live bidding summary.
+ * Not used for the cached list: bid counts and the highest bid change on every
+ * bid, which would make cached lists stale.
+ */
+export class AdDetailResponseDto extends AdResponseDto {
+  @ApiProperty({
+    type: BiddingSummaryDto,
+    nullable: true,
+    description: 'Bidding summary, or null when bidding is not enabled.',
+  })
+  @Expose()
+  @Transform(({ obj }) =>
+    obj.bidding
+      ? buildBiddingSummary(obj.bidding, new Date(), decisionWindowDaysFromEnv())
+      : null,
+  )
+  biddingSummary!: BiddingSummaryDto | null;
 }

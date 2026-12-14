@@ -39,3 +39,59 @@ describe('AdResponseDto bidding flags', () => {
     expect(JSON.parse(JSON.stringify(d))).not.toHaveProperty('bidding');
   });
 });
+
+import { AdDetailResponseDto } from './ad-response.dto';
+
+describe('AdDetailResponseDto biddingSummary', () => {
+  const base = { id: 1, title: 't', slug: 's', price: 10, isActive: true };
+  const detail = (bidding?: any) =>
+    plainToInstance(AdDetailResponseDto, { ...base, bidding });
+  const row = (over: any = {}) => ({
+    adId: 1,
+    status: BiddingStatus.OPEN,
+    minPrice: '100.00',
+    expiresAt: null,
+    decisionEndsAt: null,
+    bidCount: 2,
+    highestAmount: '150.00',
+    highestBidId: 9,
+    acceptedBidId: null,
+    ...over,
+  });
+
+  it('is null for ordinary ads', () => {
+    expect(detail(undefined).biddingSummary).toBeNull();
+  });
+
+  it('exposes the public summary with the next minimum bid', () => {
+    const s = detail(row()).biddingSummary!;
+    expect(s).toMatchObject({
+      status: BiddingStatus.OPEN,
+      minPrice: '100.00',
+      bidCount: 2,
+      highestAmount: '150.00',
+      minimumNextBid: '150.01',
+    });
+  });
+
+  it('derives ENDED once expires_at has passed', () => {
+    const s = detail(row({ expiresAt: new Date(Date.now() - 60_000) })).biddingSummary!;
+    expect(s.status).toBe(BiddingStatus.ENDED);
+    expect(s.minimumNextBid).toBeNull();
+  });
+
+  it('keeps the Sold flag and hides raw internals', () => {
+    const d = detail(row({ status: BiddingStatus.ACCEPTED }));
+    expect(d.isSold).toBe(true);
+    expect(d.biddingSummary!.status).toBe(BiddingStatus.ACCEPTED);
+    const json = JSON.parse(JSON.stringify(d));
+    expect(json).not.toHaveProperty('bidding');
+    expect(json.biddingSummary).not.toHaveProperty('highestBidId');
+    expect(json.biddingSummary).not.toHaveProperty('acceptedBidId');
+  });
+
+  it('the plain AdResponseDto (used by the cached list) has no summary', () => {
+    const d = plainToInstance(AdResponseDto, { ...base, bidding: row() });
+    expect(d).not.toHaveProperty('biddingSummary');
+  });
+});

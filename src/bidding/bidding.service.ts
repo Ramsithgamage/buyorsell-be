@@ -16,7 +16,7 @@ import {
   toCents,
 } from '../common/utils/money';
 import { BiddingSummaryDto } from './dto/bidding-summary.dto';
-import { deriveBiddingState } from './bidding-state';
+import { buildBiddingSummary } from './bidding-summary';
 import { AdBidding } from './entities/ad-bidding.entity';
 import { Bid } from './entities/bid.entity';
 
@@ -201,28 +201,6 @@ export class BiddingService {
   }
 
   private toSummary(b: AdBidding, now: Date): BiddingSummaryDto {
-    const { status, decisionEndsAt } = deriveBiddingState(
-      b,
-      now,
-      this.decisionWindowDays,
-    );
-
-    let minimumNextBid: string | null = null;
-    if (status === BiddingStatus.OPEN) {
-      minimumNextBid = b.highestAmount
-        ? fromCents(toCents(b.highestAmount) + 1n)
-        : b.minPrice;
-    }
-
-    return {
-      adId: b.adId,
-      status,
-      minPrice: b.minPrice,
-      expiresAt: b.expiresAt,
-      decisionEndsAt,
-      bidCount: b.bidCount,
-      highestAmount: b.highestAmount,
-      minimumNextBid,
-    };
+    return buildBiddingSummary(b, now, this.decisionWindowDays);
   }
 }

@@ -11,6 +11,7 @@ import { AdvertisementsService } from './advertisements.service';
 import { Advertisement } from './entities/advertisement.entity';
 import { CategoriesService } from '../categories/categories.service';
 import { BiddingService } from '../bidding/bidding.service';
+import { BiddingCleanupService } from '../bidding/bidding-cleanup.service';
 import { Category } from '../categories/entities/category.entity';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -23,6 +24,10 @@ describe('AdvertisementsService', () => {
     parseConfig: jest.Mock;
     createForAd: jest.Mock;
     assertPriceCompatible: jest.Mock;
+  };
+  let biddingCleanup: {
+    collectPendingBidders: jest.Mock;
+    notifyAdRemoved: jest.Mock;
   };
 
   let mockManager: any;
@@ -71,6 +76,13 @@ describe('AdvertisementsService', () => {
           },
         },
         {
+          provide: BiddingCleanupService,
+          useValue: {
+            collectPendingBidders: jest.fn().mockResolvedValue([]),
+            notifyAdRemoved: jest.fn(),
+          },
+        },
+        {
           provide: DataSource,
           useFactory: mockDataSource,
         },
@@ -81,6 +93,7 @@ describe('AdvertisementsService', () => {
     adRepository = module.get(getRepositoryToken(Advertisement));
     categoriesService = module.get(CategoriesService);
     biddingService = module.get(BiddingService);
+    biddingCleanup = module.get(BiddingCleanupService);
   });
 
   describe('create', () => {
@@ -340,6 +353,44 @@ describe('AdvertisementsService', () => {
         }),
       ).resolves.not.toThrow();
       expect(mockManager.remove).toHaveBeenCalledWith(mockAd);
+    });
+  });
+
+  describe('remove with bidders', () => {
+    const user = { sub: 1, type: 'access' } as any;
+
+    it('notifies pending bidders only after the delete commits', async () => {
+      const mockAd = { id: 1, userId: 1, title: 'Camera' } as Advertisement;
+      mockManager.findOne.mockResolvedValue(mockAd);
+      mockManager.save.mockResolvedValue({});
+      mockManager.remove.mockResolvedValue(mockAd);
+      biddingCleanup.collectPendingBidders.mockResolvedValue([8, 9]);
+
+      await service.remove(1, user);
+
+      expect(biddingCleanup.collectPendingBidders).toHaveBeenCalledWith(
+        mockManager,
+        1,
+      );
+      expect(biddingCleanup.notifyAdRemoved).toHaveBeenCalledWith(
+        [8, 9],
+        'Camera',
+      );
+      expect(
+        biddingCleanup.collectPendingBidders.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockManager.remove.mock.invocationCallOrder[0]);
+    });
+
+    it('does not notify when the delete is refused', async () => {
+      mockManager.findOne.mockResolvedValue({
+        id: 1,
+        userId: 2,
+      } as Advertisement);
+
+      await expect(service.remove(1, user)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(biddingCleanup.notifyAdRemoved).not.toHaveBeenCalled();
     });
   });
 

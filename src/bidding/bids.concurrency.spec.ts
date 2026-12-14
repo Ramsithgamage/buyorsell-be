@@ -18,6 +18,7 @@ import { AdBidding } from './entities/ad-bidding.entity';
 import { Bid } from './entities/bid.entity';
 import { BidsService } from './bids.service';
 import { BidDecisionsService } from './bid-decisions.service';
+import { BiddingLifecycleService } from './bidding-lifecycle.service';
 import { Order } from '../orders/entities/order.entity';
 import { BidStatus } from '../common/enums/bid-status.enum';
 import { BiddingStatus } from '../common/enums/bidding-status.enum';
@@ -248,5 +249,88 @@ suite('BidsService concurrency (MySQL)', () => {
     expect(orders).toBe(acc.status === 'fulfilled' ? 1 : 0);
     const final = await ds.getRepository(Bid).findOneByOrFail({ id: bid.id });
     expect(final.status).toBe(acc.status === 'fulfilled' ? BidStatus.ACCEPTED : BidStatus.WITHDRAWN);
+  });
+
+  describe('lifecycle cron', () => {
+    const lifecycleFor = () => {
+      const counting = { createNotification: jest.fn() };
+      const lifecycle = new BiddingLifecycleService(
+        ds.getRepository(AdBidding),
+        ds,
+        config,
+        counting as any,
+      );
+      return { counting, lifecycle };
+    };
+    /** Notifications this run sent about one ad (other ads in the DB are ignored). */
+    const forAd = (counting: { createNotification: jest.Mock }, adId: number) =>
+      counting.createNotification.mock.calls.filter((c: any[]) => c[5] === adId);
+
+    it('two parallel runs end an expired bidding once and notify once', async () => {
+      const adId = await mkBiddingAd();
+      const buyer = await mkUser('cron1');
+      await place(adId, buyer, '200.00', `${tag}-cron1-key`);
+      await ds
+        .getRepository(AdBidding)
+        .update({ adId }, { expiresAt: new Date(Date.now() - 60_000) });
+
+      const a = lifecycleFor();
+      const b = lifecycleFor();
+      await Promise.all([a.lifecycle.runOnce(), b.lifecycle.runOnce()]);
+
+      const row = await ds.getRepository(AdBidding).findOneByOrFail({ adId });
+      expect(row.status).toBe(BiddingStatus.ENDED);
+      expect(row.decisionEndsAt).not.toBeNull();
+      expect(
+        await ds.getRepository(Bid).countBy({ adId, status: BidStatus.PENDING }),
+      ).toBe(1); // bids stay PENDING for the seller to decide
+
+      // seller + the one bidder, exactly once across both runs
+      expect(forAd(a.counting, adId).length + forAd(b.counting, adId).length).toBe(2);
+    });
+
+    it('two parallel runs lapse the decision window once and notify once', async () => {
+      const adId = await mkBiddingAd();
+      const buyer = await mkUser('cron2');
+      await place(adId, buyer, '200.00', `${tag}-cron2-key`);
+      await ds.getRepository(AdBidding).update(
+        { adId },
+        {
+          status: BiddingStatus.ENDED,
+          expiresAt: new Date(Date.now() - 9 * 86400000),
+          decisionEndsAt: new Date(Date.now() - 60_000),
+        },
+      );
+
+      const a = lifecycleFor();
+      const b = lifecycleFor();
+      await Promise.all([a.lifecycle.runOnce(), b.lifecycle.runOnce()]);
+
+      const row = await ds.getRepository(AdBidding).findOneByOrFail({ adId });
+      expect(row.status).toBe(BiddingStatus.CLOSED);
+      expect(row.bidCount).toBe(0);
+      expect(row.highestBidId).toBeNull();
+      expect(
+        await ds.getRepository(Bid).countBy({ adId, status: BidStatus.EXPIRED }),
+      ).toBe(1);
+      expect(forAd(a.counting, adId).length + forAd(b.counting, adId).length).toBe(2);
+    });
+
+    it('a seller accept after expiry (within the window) still works', async () => {
+      const adId = await mkBiddingAd();
+      const buyer = await mkUser('cron3');
+      const seller = (await ds.getRepository(Advertisement).findOneByOrFail({ id: adId })).userId;
+      const { bid } = await place(adId, buyer, '200.00', `${tag}-cron3-key`);
+      await ds
+        .getRepository(AdBidding)
+        .update({ adId }, { expiresAt: new Date(Date.now() - 60_000) });
+
+      await lifecycleFor().lifecycle.runOnce();
+      const res = await decisions.accept(bid.id, seller);
+
+      expect(res.orderId).toBeGreaterThan(0);
+      const row = await ds.getRepository(AdBidding).findOneByOrFail({ adId });
+      expect(row.status).toBe(BiddingStatus.ACCEPTED);
+    });
   });
 });

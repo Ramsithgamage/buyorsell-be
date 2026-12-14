@@ -38,7 +38,7 @@ import { ApprovalStatus } from '../common/enums/approval-status.enum';
 import { AdvertisementsService } from './advertisements.service';
 import { CreateAdDto } from './dto/create-ad.dto';
 import { UpdateAdDto } from './dto/update-ad.dto';
-import { AdResponseDto } from './dto/ad-response.dto';
+import { AdResponseDto, AdDetailResponseDto } from './dto/ad-response.dto';
 import { GetAdvertisementsDto } from './dto/get-advertisements.dto';
 import { PaginatedAdResponseDto } from './dto/paginated-ad-response.dto';
 
@@ -106,21 +106,23 @@ export class AdvertisementsController {
   @Get('slug/:slug')
   @ApiParam({ name: 'slug', type: String })
   @ApiOperation({ summary: 'Get a specific advertisement by slug' })
-  @ApiResponse({ status: 200, type: AdResponseDto })
+  @ApiResponse({ status: 200, type: AdDetailResponseDto })
   @ApiResponse({ status: 404, description: 'Advertisement not found' })
-  async findBySlug(@Param('slug') slug: string): Promise<AdResponseDto> {
+  async findBySlug(@Param('slug') slug: string): Promise<AdDetailResponseDto> {
     const ad = await this.adsService.findBySlug(slug);
-    return plainToInstance(AdResponseDto, ad);
+    return plainToInstance(AdDetailResponseDto, ad);
   }
 
   @Get(':id')
   @ApiParam({ name: 'id', type: Number })
   @ApiOperation({ summary: 'Get a specific advertisement' })
-  @ApiResponse({ status: 200, type: AdResponseDto })
+  @ApiResponse({ status: 200, type: AdDetailResponseDto })
   @ApiResponse({ status: 404, description: 'Advertisement not found' })
-  async findOne(@Param('id', ParseIntPipe) id: number): Promise<AdResponseDto> {
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<AdDetailResponseDto> {
     const ad = await this.adsService.findOne(id);
-    return plainToInstance(AdResponseDto, ad);
+    return plainToInstance(AdDetailResponseDto, ad);
   }
 
   @Post()
