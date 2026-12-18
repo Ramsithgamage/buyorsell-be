@@ -73,7 +73,7 @@ export class AdResponseDto {
     description: 'True when the seller enabled minimum-price bidding for this ad.',
   })
   @Expose()
-  @Transform(({ obj }) => Boolean(obj.bidding))
+  @Transform(({ obj }) => Boolean(obj.bidding), { toClassOnly: true })
   biddingEnabled!: boolean;
 
   @ApiProperty({
@@ -81,7 +81,9 @@ export class AdResponseDto {
     description: "True once a bid was accepted: show a 'Sold' label.",
   })
   @Expose()
-  @Transform(({ obj }) => obj.bidding?.status === BiddingStatus.ACCEPTED)
+  @Transform(({ obj }) => obj.bidding?.status === BiddingStatus.ACCEPTED, {
+    toClassOnly: true,
+  })
   isSold!: boolean;
 
   /** Raw relation is read by the transforms above but never serialised. */
@@ -119,10 +121,12 @@ export class AdDetailResponseDto extends AdResponseDto {
     description: 'Bidding summary, or null when bidding is not enabled.',
   })
   @Expose()
-  @Transform(({ obj }) =>
-    obj.bidding
-      ? buildBiddingSummary(obj.bidding, new Date(), decisionWindowDaysFromEnv())
-      : null,
+  @Transform(
+    ({ obj }) =>
+      obj.bidding
+        ? buildBiddingSummary(obj.bidding, new Date(), decisionWindowDaysFromEnv())
+        : null,
+    { toClassOnly: true },
   )
   biddingSummary!: BiddingSummaryDto | null;
 }

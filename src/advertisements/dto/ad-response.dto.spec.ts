@@ -1,4 +1,5 @@
-import { plainToInstance } from 'class-transformer';
+import { instanceToPlain, plainToInstance } from 'class-transformer';
+import { Advertisement } from '../entities/advertisement.entity';
 import { AdResponseDto } from './ad-response.dto';
 import { BiddingStatus } from '../../common/enums/bidding-status.enum';
 
@@ -93,5 +94,23 @@ describe('AdDetailResponseDto biddingSummary', () => {
   it('the plain AdResponseDto (used by the cached list) has no summary', () => {
     const d = plainToInstance(AdResponseDto, { ...base, bidding: row() });
     expect(d).not.toHaveProperty('biddingSummary');
+  });
+
+  it('survives ClassSerializerInterceptor instanceToPlain serialisation', () => {
+    const entity = Object.assign(new Advertisement(), {
+      ...base,
+      bidding: row(),
+    });
+    const serialized = instanceToPlain(
+      plainToInstance(AdDetailResponseDto, entity),
+    );
+    expect(serialized.biddingEnabled).toBe(true);
+    expect(serialized.isSold).toBe(false);
+    expect(serialized.biddingSummary).toMatchObject({
+      status: BiddingStatus.OPEN,
+      minPrice: '100.00',
+      minimumNextBid: '150.01',
+    });
+    expect(serialized).not.toHaveProperty('bidding');
   });
 });
