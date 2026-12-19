@@ -34,12 +34,24 @@ export class CreateAdDto {
   @IsNotEmpty()
   description!: string;
 
-  @ApiProperty({ example: 999.99, description: 'Price of the item' })
-  @Type(() => Number)
+  @ApiProperty({
+    example: 999.99,
+    description: 'Price of the item (optional when biddingEnabled is true)',
+    required: false,
+    nullable: true,
+  })
+  @Transform(({ value }) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    return typeof value === 'number' ? value : Number(value);
+  })
+  @ValidateIf(
+    (o: CreateAdDto) =>
+      !o.biddingEnabled || (o.price !== undefined && o.price !== null),
+  )
   @IsNumber()
   @IsPositive()
-  @Min(0)
-  price!: number;
+  price?: number | null;
 
   @ApiProperty({
     example: 3,
@@ -101,16 +113,21 @@ export class CreateAdDto {
   @ApiProperty({
     example: '450.00',
     description:
-      'Minimum bid (DECIMAL(12,2) string). Required when biddingEnabled is true; must be <= price.',
+      'Optional minimum bid (DECIMAL(12,2) string). Must be <= price when price is set.',
     required: false,
+    nullable: true,
   })
-  @ValidateIf((o: CreateAdDto) => o.biddingEnabled === true)
-  @Transform(({ value }) => (typeof value === 'number' ? String(value) : value))
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    return typeof value === 'number' ? String(value) : value;
+  })
   @IsString()
   @Matches(MONEY_REGEX, {
     message: 'bidMinPrice must be a positive amount with at most 2 decimals.',
   })
-  bidMinPrice?: string;
+  bidMinPrice?: string | null;
 
   @ApiProperty({
     example: '2026-12-31T18:30:00.000Z',

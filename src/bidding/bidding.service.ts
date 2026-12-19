@@ -23,13 +23,13 @@ import { Bid } from './entities/bid.entity';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface BiddingConfigInput {
-  minPrice: string;
+  minPrice?: string | null;
   expiresAt?: string | null;
 }
 
 export interface ParsedBiddingConfig {
-  /** Canonical 2-decimal string. */
-  minPrice: string;
+  /** Canonical 2-decimal string, or null when no minimum bid floor is set. */
+  minPrice: string | null;
   expiresAt: Date | null;
 }
 
@@ -59,27 +59,39 @@ export class BiddingService {
 
   /**
    * Validates a seller-supplied bidding config against the ad's listing price.
-   * Rules: 0 < minPrice <= price; expiresAt (optional) in the future and within
-   * BIDDING_MAX_DURATION_DAYS.
+   * Rules: minPrice is optional (null = any bid > 0); when set, 0 < minPrice
+   * and minPrice <= price (if adPrice is set); expiresAt (optional) in the
+   * future and within BIDDING_MAX_DURATION_DAYS.
    */
   parseConfig(
     input: BiddingConfigInput,
-    adPrice: number | string,
+    adPrice: number | string | null | undefined,
     now: Date = new Date(),
   ): ParsedBiddingConfig {
-    if (!isValidMoney(input.minPrice)) {
-      throw new BadRequestException(
-        'minPrice must be a positive amount with at most 2 decimals.',
-      );
-    }
-    const minCents = toCents(input.minPrice);
-    if (minCents <= 0n) {
-      throw new BadRequestException('minPrice must be greater than 0.');
-    }
-    if (minCents > priceToCents(adPrice)) {
-      throw new BadRequestException(
-        'minPrice cannot be higher than the advertisement price.',
-      );
+    let minPrice: string | null = null;
+    const rawMin =
+      typeof input.minPrice === 'string' ? input.minPrice.trim() : input.minPrice;
+
+    if (rawMin !== undefined && rawMin !== null && rawMin !== '') {
+      if (!isValidMoney(rawMin)) {
+        throw new BadRequestException(
+          'minPrice must be a positive amount with at most 2 decimals.',
+        );
+      }
+      const minCents = toCents(rawMin);
+      if (minCents <= 0n) {
+        throw new BadRequestException('minPrice must be greater than 0.');
+      }
+      if (
+        adPrice !== null &&
+        adPrice !== undefined &&
+        minCents > priceToCents(adPrice)
+      ) {
+        throw new BadRequestException(
+          'minPrice cannot be higher than the advertisement price.',
+        );
+      }
+      minPrice = fromCents(minCents);
     }
 
     let expiresAt: Date | null = null;
@@ -99,7 +111,7 @@ export class BiddingService {
       }
     }
 
-    return { minPrice: fromCents(minCents), expiresAt };
+    return { minPrice, expiresAt };
   }
 
   /** Inserts the bidding row for a freshly created ad (same transaction). */
@@ -185,15 +197,27 @@ export class BiddingService {
   }
 
   /**
-   * Guards ad price edits: the listing price may not drop below an existing
-   * bidding min price.
+   * Guards ad price edits: clearing price to null is only allowed when bidding
+   * is enabled; otherwise the listing price may not drop below minPrice.
    */
   async assertPriceCompatible(
     adId: number,
-    newPrice: number | string,
+    newPrice: number | string | null,
   ): Promise<void> {
     const bidding = await this.biddingRepository.findOne({ where: { adId } });
-    if (bidding && toCents(bidding.minPrice) > priceToCents(newPrice)) {
+    if (newPrice === null) {
+      if (!bidding) {
+        throw new BadRequestException(
+          'Price is required unless bidding is enabled.',
+        );
+      }
+      return;
+    }
+    if (
+      bidding &&
+      bidding.minPrice !== null &&
+      toCents(bidding.minPrice) > priceToCents(newPrice)
+    ) {
       throw new BadRequestException(
         `Price cannot be lower than the bidding minimum price (${bidding.minPrice}).`,
       );

@@ -6,14 +6,22 @@ import { MONEY_REGEX } from '../../common/utils/money';
 export class SetBiddingDto {
   @ApiProperty({
     example: '450.00',
-    description: 'Minimum bid, DECIMAL(12,2) as a string. Must be > 0 and <= ad price.',
+    required: false,
+    nullable: true,
+    description:
+      'Optional minimum bid, DECIMAL(12,2) as a string. When set, must be > 0 and <= ad price (if ad has a price).',
   })
-  @Transform(({ value }) => (typeof value === 'number' ? String(value) : value))
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    return typeof value === 'number' ? String(value) : value;
+  })
   @IsString()
   @Matches(MONEY_REGEX, {
     message: 'minPrice must be a positive amount with at most 2 decimals.',
   })
-  minPrice!: string;
+  minPrice?: string | null;
 
   @ApiProperty({
     example: '2026-12-31T18:30:00.000Z',

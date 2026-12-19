@@ -7,7 +7,7 @@ import type { BiddingSummaryDto } from './dto/bidding-summary.dto';
 export interface BiddingSummarySource {
   adId: number;
   status: BiddingStatus;
-  minPrice: string;
+  minPrice: string | null;
   expiresAt: Date | null;
   decisionEndsAt: Date | null;
   bidCount: number;
@@ -29,7 +29,7 @@ export function buildBiddingSummary(
   if (status === BiddingStatus.OPEN) {
     minimumNextBid = b.highestAmount
       ? fromCents(toCents(b.highestAmount) + 1n)
-      : b.minPrice;
+      : (b.minPrice ?? '0.01');
   }
 
   return {

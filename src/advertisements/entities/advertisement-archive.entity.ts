@@ -14,8 +14,8 @@ export class AdvertisementArchive {
   @Column({ type: 'text' })
   description!: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
-  price!: number;
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  price!: number | null;
 
   @Column({ name: 'user_id', type: 'int' })
   userId!: number;

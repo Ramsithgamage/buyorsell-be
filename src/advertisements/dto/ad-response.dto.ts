@@ -48,9 +48,9 @@ export class AdResponseDto {
   @Expose()
   description!: string;
 
-  @ApiProperty({ example: 999.99 })
+  @ApiProperty({ example: 999.99, nullable: true })
   @Expose()
-  price!: number;
+  price!: number | null;
 
   @ApiProperty({ example: 1 })
   @Expose()

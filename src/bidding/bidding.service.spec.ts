@@ -67,7 +67,7 @@ describe('BiddingService', () => {
       ).toBe('500.00');
     });
 
-    it.each(['0', '0.00', '-5', '1.234', 'abc', ''])(
+    it.each(['0', '0.00', '-5', '1.234', 'abc'])(
       'rejects minPrice %p',
       (minPrice) => {
         expect(() => service.parseConfig({ minPrice }, 500)).toThrow(
@@ -75,6 +75,22 @@ describe('BiddingService', () => {
         );
       },
     );
+
+    it.each([undefined, null, '', '   '])(
+      'allows empty minPrice %p as null (no minimum)',
+      (minPrice) => {
+        expect(service.parseConfig({ minPrice: minPrice as any }, null)).toEqual({
+          minPrice: null,
+          expiresAt: null,
+        });
+      },
+    );
+
+    it('allows any positive minPrice when the ad price is null', () => {
+      expect(service.parseConfig({ minPrice: '25000' }, null).minPrice).toBe(
+        '25000.00',
+      );
+    });
 
     it('rejects minPrice above the ad price (cent precision)', () => {
       expect(() =>
@@ -205,6 +221,21 @@ describe('BiddingService', () => {
       expect(s.bidCount).toBe(2);
     });
 
+    it('returns minimumNextBid = 0.01 when minPrice and highestAmount are both null', async () => {
+      repo.findOne.mockResolvedValue({
+        adId: 1,
+        status: BiddingStatus.OPEN,
+        minPrice: null,
+        expiresAt: null,
+        decisionEndsAt: null,
+        bidCount: 0,
+        highestAmount: null,
+      });
+      const s = await service.getSummary(1);
+      expect(s.minPrice).toBeNull();
+      expect(s.minimumNextBid).toBe('0.01');
+    });
+
     it('reports ENDED with no next bid after expiry (without writing)', async () => {
       repo.findOne.mockResolvedValue({
         adId: 1,
@@ -238,6 +269,18 @@ describe('BiddingService', () => {
       await expect(
         service.assertPriceCompatible(1, 300),
       ).resolves.toBeUndefined();
+    });
+
+    it('allows clearing price to null only when bidding is enabled', async () => {
+      repo.findOne.mockResolvedValueOnce({ minPrice: '300.00' });
+      await expect(
+        service.assertPriceCompatible(1, null),
+      ).resolves.toBeUndefined();
+
+      repo.findOne.mockResolvedValueOnce(null);
+      await expect(service.assertPriceCompatible(1, null)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 });

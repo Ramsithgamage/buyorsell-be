@@ -98,11 +98,17 @@ export class AdvertisementsService {
     // Bidding fields are not Advertisement columns: split them off the DTO.
     const { biddingEnabled, bidMinPrice, bidExpiresAt, ...adFields } = dto;
 
+    if (!biddingEnabled && (adFields.price === undefined || adFields.price === null)) {
+      throw new BadRequestException(
+        'Price is required when bidding is not enabled.',
+      );
+    }
+
     // Validate bidding config up front, before any file is written.
     const biddingConfig = biddingEnabled
       ? this.biddingService.parseConfig(
-          { minPrice: bidMinPrice as string, expiresAt: bidExpiresAt },
-          dto.price,
+          { minPrice: bidMinPrice ?? null, expiresAt: bidExpiresAt },
+          adFields.price ?? null,
         )
       : null;
 
@@ -131,6 +137,7 @@ export class AdvertisementsService {
     const slug = this.generateUniqueSlug(dto.title);
     const advertisement = this.adRepository.create({
       ...adFields,
+      price: adFields.price ?? null,
       images: imageUrls,
       slug,
       userId,

@@ -9,8 +9,8 @@ export class BiddingSummaryDto {
   @ApiProperty({ enum: BiddingStatus, description: 'Effective status right now.' })
   status!: BiddingStatus;
 
-  @ApiProperty({ example: '450.00' })
-  minPrice!: string;
+  @ApiProperty({ nullable: true, example: '450.00' })
+  minPrice!: string | null;
 
   @ApiProperty({ nullable: true, example: '2026-12-31T18:30:00.000Z' })
   expiresAt!: Date | null;

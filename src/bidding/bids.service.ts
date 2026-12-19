@@ -204,7 +204,7 @@ export class BidsService {
     }
 
     const amountCents = toCents(p.amount);
-    if (amountCents < toCents(bidding.minPrice)) {
+    if (bidding.minPrice !== null && amountCents < toCents(bidding.minPrice)) {
       throw new BadRequestException(
         `Bid must be at least the minimum price of ${bidding.minPrice}.`,
       );

@@ -120,6 +120,13 @@ describe('BidsService.placeBid', () => {
     ).resolves.toMatchObject({ replayed: false });
   });
 
+  it('accepts any positive bid when minPrice is null', async () => {
+    bidding.minPrice = null;
+    await expect(
+      service.placeBid(12, 1, { ...dto, amount: '0.01' } as any, KEY),
+    ).resolves.toMatchObject({ replayed: false });
+  });
+
   it('rejects a bid below min price (400)', async () => {
     await expect(
       service.placeBid(12, 1, { ...dto, amount: '99.99' } as any, KEY),

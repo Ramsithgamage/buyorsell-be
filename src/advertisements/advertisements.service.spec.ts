@@ -258,6 +258,46 @@ describe('AdvertisementsService', () => {
       );
       expect(adRepository.save).not.toHaveBeenCalled();
     });
+
+    it('allows creating a bid-enabled ad with neither price nor bidMinPrice', async () => {
+      biddingService.parseConfig.mockReturnValue({
+        minPrice: null,
+        expiresAt: null,
+      });
+      mockManager.save.mockResolvedValue({ id: 10 });
+
+      await service.create(
+        {
+          title: 'Open Auction Item',
+          description: 'Make an offer',
+          categoryId: 1,
+          biddingEnabled: true,
+        } as any,
+        1,
+      );
+
+      expect(biddingService.parseConfig).toHaveBeenCalledWith(
+        { minPrice: null, expiresAt: undefined },
+        null,
+      );
+      expect(adRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ price: null }),
+      );
+    });
+
+    it('rejects missing price when bidding is not enabled', async () => {
+      await expect(
+        service.create(
+          {
+            title: 'No Price Item',
+            description: 'Missing price',
+            categoryId: 1,
+            biddingEnabled: false,
+          } as any,
+          1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('update', () => {

@@ -33,8 +33,8 @@ export class Advertisement {
   description!: string;
 
   @Expose()
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
-  price!: number;
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  price!: number | null;
 
   @Expose()
   @Column({ name: 'user_id', type: 'int' })

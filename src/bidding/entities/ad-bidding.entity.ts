@@ -35,8 +35,14 @@ export class AdBidding {
   @JoinColumn({ name: 'ad_id' })
   ad!: Advertisement;
 
-  @Column({ name: 'min_price', type: 'decimal', precision: 12, scale: 2 })
-  minPrice!: string;
+  @Column({
+    name: 'min_price',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+  })
+  minPrice!: string | null;
 
   /** NULL = stays OPEN until the seller accepts or closes. */
   @Column({ name: 'expires_at', type: 'datetime', precision: 6, nullable: true })
