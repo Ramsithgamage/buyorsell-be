@@ -164,7 +164,7 @@ describe('AdvertisementsService', () => {
       price: 500,
       categoryId: 1,
     };
-    const parsed = { minPrice: '300.00', expiresAt: null };
+    const parsed = { minPrice: '300.00', minIncrement: '10.00', expiresAt: null };
 
     beforeEach(() => {
       categoriesService.findById.mockResolvedValue({
@@ -183,12 +183,13 @@ describe('AdvertisementsService', () => {
           ...baseDto,
           biddingEnabled: true,
           bidMinPrice: '300',
+          bidMinIncrement: '10',
         } as any,
         1,
       );
 
       expect(biddingService.parseConfig).toHaveBeenCalledWith(
-        { minPrice: '300', expiresAt: undefined },
+        { minPrice: '300', minIncrement: '10', expiresAt: undefined },
         500,
       );
       expect(biddingService.createForAd).toHaveBeenCalledWith(
@@ -205,13 +206,19 @@ describe('AdvertisementsService', () => {
       mockManager.save.mockResolvedValue({ id: 9 });
 
       await service.create(
-        { ...baseDto, biddingEnabled: true, bidMinPrice: '300' } as any,
+        {
+          ...baseDto,
+          biddingEnabled: true,
+          bidMinPrice: '300',
+          bidMinIncrement: '10',
+        } as any,
         1,
       );
 
       const created = adRepository.create.mock.calls[0][0] as any;
       expect(created).not.toHaveProperty('biddingEnabled');
       expect(created).not.toHaveProperty('bidMinPrice');
+      expect(created).not.toHaveProperty('bidMinIncrement');
       expect(created).not.toHaveProperty('bidExpiresAt');
     });
 
@@ -277,7 +284,7 @@ describe('AdvertisementsService', () => {
       );
 
       expect(biddingService.parseConfig).toHaveBeenCalledWith(
-        { minPrice: null, expiresAt: undefined },
+        { minPrice: null, minIncrement: null, expiresAt: undefined },
         null,
       );
       expect(adRepository.create).toHaveBeenCalledWith(

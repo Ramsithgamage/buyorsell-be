@@ -70,6 +70,7 @@ suite('BidsService concurrency (MySQL)', () => {
     await ds.getRepository(AdBidding).insert({
       adId: ad.id,
       minPrice: '100.00',
+      minIncrement: '1.00',
       expiresAt: null,
       status: BiddingStatus.OPEN,
       bidCount: 0,

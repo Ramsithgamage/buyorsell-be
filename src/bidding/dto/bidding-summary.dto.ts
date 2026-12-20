@@ -12,6 +12,12 @@ export class BiddingSummaryDto {
   @ApiProperty({ nullable: true, example: '450.00' })
   minPrice!: string | null;
 
+  @ApiProperty({
+    example: '1.00',
+    description: 'Minimum bid gap / increment required above the current highest bid.',
+  })
+  minIncrement!: string;
+
   @ApiProperty({ nullable: true, example: '2026-12-31T18:30:00.000Z' })
   expiresAt!: Date | null;
 

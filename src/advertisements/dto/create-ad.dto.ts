@@ -130,6 +130,26 @@ export class CreateAdDto {
   bidMinPrice?: string | null;
 
   @ApiProperty({
+    example: '1.00',
+    description:
+      'Optional minimum bid increment / gap (DECIMAL(12,2) string). Defaults to 1.00. Must be > 0 and <= bidMinPrice (when bidMinPrice is set).',
+    required: false,
+    nullable: true,
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    return typeof value === 'number' ? String(value) : value;
+  })
+  @IsString()
+  @Matches(MONEY_REGEX, {
+    message:
+      'bidMinIncrement must be a positive amount with at most 2 decimals.',
+  })
+  bidMinIncrement?: string | null;
+
+  @ApiProperty({
     example: '2026-12-31T18:30:00.000Z',
     description: 'Optional bidding expiry (ISO 8601).',
     required: false,

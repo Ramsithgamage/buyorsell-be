@@ -48,6 +48,7 @@ describe('BidsService.placeBid', () => {
       adId: 12,
       status: BiddingStatus.OPEN,
       minPrice: '100.00',
+      minIncrement: '1.00',
       expiresAt: future(5),
       decisionEndsAt: null,
       highestBidId: null,
@@ -114,16 +115,30 @@ describe('BidsService.placeBid', () => {
     });
   });
 
-  it('accepts a bid exactly equal to min price', async () => {
+  it('requires minPrice + minIncrement for the first bid when minPrice is defined (400 if below)', async () => {
+    bidding.minPrice = '100.00';
+    bidding.minIncrement = '10.00';
+
     await expect(
       service.placeBid(12, 1, { ...dto, amount: '100' } as any, KEY),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.placeBid(12, 1, { ...dto, amount: '109.99' } as any, KEY),
+    ).rejects.toThrow(/110\.00/);
+    await expect(
+      service.placeBid(12, 1, { ...dto, amount: '110.00' } as any, KEY),
     ).resolves.toMatchObject({ replayed: false });
   });
 
-  it('accepts any positive bid when minPrice is null', async () => {
+  it('requires 1.00 for the first bid when minPrice is null (even with custom minIncrement)', async () => {
     bidding.minPrice = null;
+    bidding.minIncrement = '50.00';
+
     await expect(
-      service.placeBid(12, 1, { ...dto, amount: '0.01' } as any, KEY),
+      service.placeBid(12, 1, { ...dto, amount: '0.99' } as any, KEY),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.placeBid(12, 1, { ...dto, amount: '1.00' } as any, KEY),
     ).resolves.toMatchObject({ replayed: false });
   });
 
@@ -134,19 +149,20 @@ describe('BidsService.placeBid', () => {
     expect(manager.save).not.toHaveBeenCalled();
   });
 
-  it('rejects amounts equal to or below the current highest (409)', async () => {
+  it('enforces highest + minIncrement on subsequent bids (409 with minimumNextBid)', async () => {
     bidding.highestAmount = '150.00';
     bidding.highestBidId = 5;
     bidding.bidCount = 1;
+    bidding.minIncrement = '25.00';
 
     await expect(
       service.placeBid(12, 1, { ...dto, amount: '150' } as any, KEY),
     ).rejects.toThrow(ConflictException);
     await expect(
-      service.placeBid(12, 1, { ...dto, amount: '149.99' } as any, KEY),
-    ).rejects.toThrow(ConflictException);
+      service.placeBid(12, 1, { ...dto, amount: '174.99' } as any, KEY),
+    ).rejects.toThrow(/175\.00/);
     await expect(
-      service.placeBid(12, 1, { ...dto, amount: '150.01' } as any, KEY),
+      service.placeBid(12, 1, { ...dto, amount: '175.00' } as any, KEY),
     ).resolves.toMatchObject({ replayed: false });
   });
 

@@ -18,6 +18,10 @@ import { NotificationType } from '../common/enums/notification-type.enum';
 import { hashRequest } from '../common/utils/idempotency';
 import { fromCents, normalizeMoney, toCents } from '../common/utils/money';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  DEFAULT_BID_MIN_INCREMENT,
+  DEFAULT_EMPTY_MIN_FIRST_BID,
+} from './bidding-summary';
 import { PlaceBidDto } from './dto/place-bid.dto';
 import { AdBidding } from './entities/ad-bidding.entity';
 import { Bid } from './entities/bid.entity';
@@ -204,20 +208,24 @@ export class BidsService {
     }
 
     const amountCents = toCents(p.amount);
-    if (bidding.minPrice !== null && amountCents < toCents(bidding.minPrice)) {
-      throw new BadRequestException(
-        `Bid must be at least the minimum price of ${bidding.minPrice}.`,
-      );
-    }
-    if (
-      bidding.highestAmount !== null &&
-      amountCents <= toCents(bidding.highestAmount)
-    ) {
-      throw new ConflictException(
-        `Bid must be higher than the current highest bid. Minimum next bid: ${fromCents(
-          toCents(bidding.highestAmount) + 1n,
-        )}.`,
-      );
+    const incCents = toCents(bidding.minIncrement ?? DEFAULT_BID_MIN_INCREMENT);
+    if (bidding.highestAmount === null) {
+      const requiredFirstCents =
+        bidding.minPrice !== null
+          ? toCents(bidding.minPrice) + incCents
+          : toCents(DEFAULT_EMPTY_MIN_FIRST_BID);
+      if (amountCents < requiredFirstCents) {
+        throw new BadRequestException(
+          `Bid must be at least ${fromCents(requiredFirstCents)} (minimum next bid).`,
+        );
+      }
+    } else {
+      const requiredNextCents = toCents(bidding.highestAmount) + incCents;
+      if (amountCents < requiredNextCents) {
+        throw new ConflictException(
+          `Bid must be at least ${fromCents(requiredNextCents)} (minimum next bid: current highest ${bidding.highestAmount} + bid gap ${fromCents(incCents)}).`,
+        );
+      }
     }
 
     // Who is being outbid (before the snapshot changes)?

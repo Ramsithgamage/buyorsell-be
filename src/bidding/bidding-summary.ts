@@ -3,11 +3,15 @@ import { fromCents, toCents } from '../common/utils/money';
 import { deriveBiddingState } from './bidding-state';
 import type { BiddingSummaryDto } from './dto/bidding-summary.dto';
 
+export const DEFAULT_BID_MIN_INCREMENT = '1.00';
+export const DEFAULT_EMPTY_MIN_FIRST_BID = '1.00';
+
 /** Fields of AdBidding the summary needs (keeps this file entity-free). */
 export interface BiddingSummarySource {
   adId: number;
   status: BiddingStatus;
   minPrice: string | null;
+  minIncrement?: string;
   expiresAt: Date | null;
   decisionEndsAt: Date | null;
   bidCount: number;
@@ -24,18 +28,26 @@ export function buildBiddingSummary(
   decisionWindowDays: number,
 ): BiddingSummaryDto {
   const { status, decisionEndsAt } = deriveBiddingState(b, now, decisionWindowDays);
+  const minIncrement = b.minIncrement ?? DEFAULT_BID_MIN_INCREMENT;
 
   let minimumNextBid: string | null = null;
   if (status === BiddingStatus.OPEN) {
-    minimumNextBid = b.highestAmount
-      ? fromCents(toCents(b.highestAmount) + 1n)
-      : (b.minPrice ?? '0.01');
+    if (b.highestAmount !== null) {
+      minimumNextBid = fromCents(
+        toCents(b.highestAmount) + toCents(minIncrement),
+      );
+    } else if (b.minPrice !== null) {
+      minimumNextBid = fromCents(toCents(b.minPrice) + toCents(minIncrement));
+    } else {
+      minimumNextBid = DEFAULT_EMPTY_MIN_FIRST_BID;
+    }
   }
 
   return {
     adId: b.adId,
     status,
     minPrice: b.minPrice,
+    minIncrement,
     expiresAt: b.expiresAt,
     decisionEndsAt,
     bidCount: b.bidCount,

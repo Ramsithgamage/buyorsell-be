@@ -54,11 +54,63 @@ describe('BiddingService', () => {
   });
 
   describe('parseConfig', () => {
-    it('normalizes the min price and accepts no expiry', () => {
+    it('normalizes minPrice, defaults minIncrement to 1.00, and accepts no expiry', () => {
       expect(service.parseConfig({ minPrice: '450.5' }, 500)).toEqual({
         minPrice: '450.50',
+        minIncrement: '1.00',
         expiresAt: null,
       });
+    });
+
+    it('accepts a custom minIncrement up to minPrice', () => {
+      expect(
+        service.parseConfig(
+          { minPrice: '450.00', minIncrement: '50' },
+          500,
+        ),
+      ).toEqual({
+        minPrice: '450.00',
+        minIncrement: '50.00',
+        expiresAt: null,
+      });
+      expect(
+        service.parseConfig(
+          { minPrice: '0.50', minIncrement: '0.50' },
+          5,
+        ).minIncrement,
+      ).toBe('0.50');
+    });
+
+    it.each(['0', '0.00', '-1', '1.234', 'abc'])(
+      'rejects invalid minIncrement %p',
+      (minIncrement) => {
+        expect(() =>
+          service.parseConfig({ minPrice: '100', minIncrement }, 500),
+        ).toThrow(BadRequestException);
+      },
+    );
+
+    it('rejects minIncrement above minPrice (cent precision)', () => {
+      expect(() =>
+        service.parseConfig(
+          { minPrice: '100.00', minIncrement: '100.01' },
+          500,
+        ),
+      ).toThrow(BadRequestException);
+    });
+
+    it('caps minIncrement by adPrice when minPrice is null', () => {
+      expect(
+        service.parseConfig({ minPrice: null, minIncrement: '50' }, 100)
+          .minIncrement,
+      ).toBe('50.00');
+      expect(() =>
+        service.parseConfig({ minPrice: null, minIncrement: '100.01' }, 100),
+      ).toThrow(BadRequestException);
+      expect(
+        service.parseConfig({ minPrice: null, minIncrement: '5000' }, null)
+          .minIncrement,
+      ).toBe('5000.00');
     });
 
     it('accepts minPrice equal to price, including string DB prices', () => {
@@ -81,6 +133,7 @@ describe('BiddingService', () => {
       (minPrice) => {
         expect(service.parseConfig({ minPrice: minPrice as any }, null)).toEqual({
           minPrice: null,
+          minIncrement: '1.00',
           expiresAt: null,
         });
       },
@@ -146,9 +199,10 @@ describe('BiddingService', () => {
         adId: 1,
         status: BiddingStatus.OPEN,
         minPrice: '100.00',
+        minIncrement: '1.00',
         bidCount: 0,
         highestAmount: null,
-        minimumNextBid: '100.00',
+        minimumNextBid: '101.00',
       });
     });
 
@@ -206,26 +260,44 @@ describe('BiddingService', () => {
       await expect(service.getSummary(1)).rejects.toThrow(NotFoundException);
     });
 
-    it('returns minimumNextBid = highest + 0.01 while OPEN', async () => {
+    it('returns minimumNextBid = highest + minIncrement while OPEN', async () => {
       repo.findOne.mockResolvedValue({
         adId: 1,
         status: BiddingStatus.OPEN,
         minPrice: '100.00',
+        minIncrement: '20.01',
         expiresAt: null,
         decisionEndsAt: null,
         bidCount: 2,
         highestAmount: '129.99',
       });
       const s = await service.getSummary(1);
-      expect(s.minimumNextBid).toBe('130.00');
+      expect(s.minIncrement).toBe('20.01');
+      expect(s.minimumNextBid).toBe('150.00');
       expect(s.bidCount).toBe(2);
     });
 
-    it('returns minimumNextBid = 0.01 when minPrice and highestAmount are both null', async () => {
+    it('returns minimumNextBid = minPrice + minIncrement when OPEN with no bids yet', async () => {
+      repo.findOne.mockResolvedValue({
+        adId: 1,
+        status: BiddingStatus.OPEN,
+        minPrice: '100.00',
+        minIncrement: '25.00',
+        expiresAt: null,
+        decisionEndsAt: null,
+        bidCount: 0,
+        highestAmount: null,
+      });
+      const s = await service.getSummary(1);
+      expect(s.minimumNextBid).toBe('125.00');
+    });
+
+    it('returns minimumNextBid = 1.00 when minPrice and highestAmount are both null (even with custom minIncrement)', async () => {
       repo.findOne.mockResolvedValue({
         adId: 1,
         status: BiddingStatus.OPEN,
         minPrice: null,
+        minIncrement: '500.00',
         expiresAt: null,
         decisionEndsAt: null,
         bidCount: 0,
@@ -233,7 +305,7 @@ describe('BiddingService', () => {
       });
       const s = await service.getSummary(1);
       expect(s.minPrice).toBeNull();
-      expect(s.minimumNextBid).toBe('0.01');
+      expect(s.minimumNextBid).toBe('1.00');
     });
 
     it('reports ENDED with no next bid after expiry (without writing)', async () => {

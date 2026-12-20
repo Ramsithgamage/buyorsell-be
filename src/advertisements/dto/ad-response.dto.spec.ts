@@ -64,14 +64,15 @@ describe('AdDetailResponseDto biddingSummary', () => {
     expect(detail(undefined).biddingSummary).toBeNull();
   });
 
-  it('exposes the public summary with the next minimum bid', () => {
-    const s = detail(row()).biddingSummary!;
+  it('exposes the public summary with the next minimum bid (highest + minIncrement)', () => {
+    const s = detail(row({ minIncrement: '25.00' })).biddingSummary!;
     expect(s).toMatchObject({
       status: BiddingStatus.OPEN,
       minPrice: '100.00',
+      minIncrement: '25.00',
       bidCount: 2,
       highestAmount: '150.00',
-      minimumNextBid: '150.01',
+      minimumNextBid: '175.00',
     });
   });
 
@@ -109,7 +110,8 @@ describe('AdDetailResponseDto biddingSummary', () => {
     expect(serialized.biddingSummary).toMatchObject({
       status: BiddingStatus.OPEN,
       minPrice: '100.00',
-      minimumNextBid: '150.01',
+      minIncrement: '1.00',
+      minimumNextBid: '151.00',
     });
     expect(serialized).not.toHaveProperty('bidding');
   });

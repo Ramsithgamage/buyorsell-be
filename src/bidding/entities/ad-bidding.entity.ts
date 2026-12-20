@@ -44,6 +44,15 @@ export class AdBidding {
   })
   minPrice!: string | null;
 
+  @Column({
+    name: 'min_increment',
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    default: '1.00',
+  })
+  minIncrement!: string;
+
   /** NULL = stays OPEN until the seller accepts or closes. */
   @Column({ name: 'expires_at', type: 'datetime', precision: 6, nullable: true })
   expiresAt!: Date | null;
