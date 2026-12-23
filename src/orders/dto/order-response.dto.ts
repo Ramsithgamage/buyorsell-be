@@ -70,10 +70,11 @@ export class OrderResponseDto {
   @ApiProperty({
     example: '520.00',
     nullable: true,
-    description: 'Price agreed via an accepted bid (DECIMAL(12,2) string). Null for ordinary orders.',
+    description:
+      'Total order price (DECIMAL(12,2) string): ad.price × quantity for direct orders, or accepted bid amount for bid orders.',
   })
   @Expose()
-  agreedPrice!: string | null;
+  price!: string | null;
 
   @ApiProperty({ example: 31, nullable: true, description: 'Accepted bid that created this order.' })
   @Expose()

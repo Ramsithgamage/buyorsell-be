@@ -13,6 +13,7 @@ import { AdBidding } from '../bidding/entities/ad-bidding.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { GetOrdersDto } from './dto/get-orders.dto';
 import { OrderStatus } from '../common/enums/order-status.enum';
+import { fromCents, toCents } from '../common/utils/money';
 import { PaginatedOrderResponseDto } from './dto/order-response.dto';
 import { plainToInstance } from 'class-transformer';
 import { OrderResponseDto } from './dto/order-response.dto';
@@ -57,12 +58,23 @@ export class OrdersService {
         'This advertisement is sold through bidding. Place a bid instead of ordering directly.',
       );
     }
+    if (ad.price === null || ad.price === undefined) {
+      throw new BadRequestException(
+        'This advertisement does not have a direct-order price.',
+      );
+    }
+
+    const rawPrice = ad.price as number | string;
+    const unitPriceStr =
+      typeof rawPrice === 'string' ? rawPrice.trim() : rawPrice.toFixed(2);
+    const totalPrice = fromCents(toCents(unitPriceStr) * BigInt(dto.quantity));
 
     const order = this.orderRepository.create({
       adId: dto.adId,
       buyerId,
       sellerId: ad.userId,
       quantity: dto.quantity,
+      price: totalPrice,
       address: dto.address,
       message: dto.message ?? null,
       status: OrderStatus.PENDING,

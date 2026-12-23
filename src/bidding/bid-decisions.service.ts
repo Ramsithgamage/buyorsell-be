@@ -143,7 +143,7 @@ export class BidDecisionsService {
           address: bid.address,
           message: bid.message,
           status: OrderStatus.PENDING,
-          agreedPrice: bid.amount,
+          price: bid.amount,
           bidId: bid.id,
         }),
       );

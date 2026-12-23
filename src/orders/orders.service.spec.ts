@@ -17,7 +17,13 @@ describe('OrdersService – notification deep-link args', () => {
   const biddingRepo = { exists: jest.fn() };
   const notifications = { createNotification: jest.fn() };
 
-  const ad = { id: 12, slug: 'iphone-15-123', title: 'iPhone', userId: 2 };
+  const ad = {
+    id: 12,
+    slug: 'iphone-15-123',
+    title: 'iPhone',
+    userId: 2,
+    price: '500.00',
+  };
   const buyer = { id: 1, firstName: 'Bob', lastName: 'Buyer' };
   const fullOrder = (status: OrderStatus) => ({
     id: 7,
@@ -104,6 +110,35 @@ describe('OrdersService – notification deep-link args', () => {
   it('create() rejects direct orders on bid-enabled ads', async () => {
     adRepo.findOne.mockResolvedValue({ ...ad, isActive: true });
     biddingRepo.exists.mockResolvedValue(true);
+
+    await expect(
+      service.create({ adId: 12, quantity: 1, address: 'addr' } as any, 1),
+    ).rejects.toThrow(BadRequestException);
+    expect(orderRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('create() stores total order price as ad.price × quantity', async () => {
+    adRepo.findOne.mockResolvedValue({ ...ad, isActive: true, price: '250.50' });
+    orderRepo.create.mockImplementation((v) => v);
+    orderRepo.save.mockResolvedValue({ id: 7 });
+    orderRepo.findOne.mockResolvedValue(fullOrder(OrderStatus.PENDING));
+
+    await service.create(
+      { adId: 12, quantity: 3, address: 'addr' } as any,
+      1,
+    );
+
+    expect(orderRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adId: 12,
+        quantity: 3,
+        price: '751.50',
+      }),
+    );
+  });
+
+  it('create() rejects direct orders when ad.price is null', async () => {
+    adRepo.findOne.mockResolvedValue({ ...ad, isActive: true, price: null });
 
     await expect(
       service.create({ adId: 12, quantity: 1, address: 'addr' } as any, 1),

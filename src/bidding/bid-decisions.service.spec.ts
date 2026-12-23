@@ -124,7 +124,7 @@ describe('BidDecisionsService', () => {
           sellerId: 2,
           quantity: 1,
           status: OrderStatus.PENDING,
-          agreedPrice: '150.00',
+          price: '150.00',
           bidId: 31,
           address: '1 Main St',
           message: 'hi',
