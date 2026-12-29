@@ -31,6 +31,7 @@ import {
   PageMetaDto,
   PaginatedMyBidsDto,
   PaginatedSellerBidsDto,
+  RejectBidResponseDto,
 } from './dto/bid-views.dto';
 import { GetAdBidsDto, GetMyBidsDto } from './dto/get-bids.dto';
 
@@ -56,6 +57,15 @@ type AcceptTx =
 
 type CloseTx =
   | { kind: 'closed'; ad: AdInfo; rejected: Pending[] }
+  | { kind: 'lapsed'; ad: AdInfo; expired: Pending[] };
+
+type RejectTx =
+  | {
+      kind: 'rejected';
+      bid: Bid;
+      ad: AdInfo;
+      biddingStatus: BiddingStatus;
+    }
   | { kind: 'lapsed'; ad: AdInfo; expired: Pending[] };
 
 /**
@@ -189,6 +199,113 @@ export class BidDecisionsService {
     });
 
     return { bid: this.toBidResponse(bid), orderId };
+  }
+
+  // ── Reject (seller) ─────────────────────────────────────────────────────
+
+  async reject(
+    bidId: number,
+    sellerId: number,
+    reason?: string,
+  ): Promise<RejectBidResponseDto> {
+    const adId = await this.adIdOfBid(bidId);
+    const trimmedReason = reason?.trim() || null;
+
+    const result = await this.dataSource.transaction<RejectTx>(async (m) => {
+      const bidding = await this.lockBidding(m, adId);
+      const ad = await this.ownedAd(m, adId, sellerId);
+
+      const now = new Date();
+      const derived = deriveBiddingState(bidding, now, this.decisionWindowDays);
+
+      if (
+        derived.status !== BiddingStatus.OPEN &&
+        derived.status !== BiddingStatus.ENDED
+      ) {
+        if (bidding.status === BiddingStatus.ACCEPTED) {
+          throw new ConflictException(
+            'A bid has already been accepted for this advertisement.',
+          );
+        }
+        if (bidding.status === BiddingStatus.CLOSED) {
+          throw new ConflictException(
+            'Bidding is closed for this advertisement.',
+          );
+        }
+        const expired = await lapseDecisionWindow(
+          m,
+          bidding.adId,
+          derived.decisionEndsAt,
+        );
+        return { kind: 'lapsed', ad, expired };
+      }
+
+      const bid = await m.findOne(Bid, {
+        where: { id: bidId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!bid) throw new NotFoundException(`Bid ${bidId} not found.`);
+      if (bid.status !== BidStatus.PENDING) {
+        throw new ConflictException(
+          `Only PENDING bids can be rejected. Current status: ${bid.status}.`,
+        );
+      }
+
+      await m.update(Bid, { id: bid.id }, { status: BidStatus.REJECTED });
+      const remainingPending = await this.recomputeSnapshot(m, adId);
+
+      let biddingStatus: BiddingStatus = derived.status;
+      if (derived.status === BiddingStatus.ENDED && remainingPending === 0) {
+        await m.update(
+          AdBidding,
+          { adId },
+          {
+            status: BiddingStatus.CLOSED,
+            decisionEndsAt: derived.decisionEndsAt,
+          },
+        );
+        biddingStatus = BiddingStatus.CLOSED;
+      }
+
+      return {
+        kind: 'rejected',
+        bid: { ...bid, status: BidStatus.REJECTED } as Bid,
+        ad,
+        biddingStatus,
+      };
+    });
+
+    if (result.kind === 'lapsed') {
+      this.notifyBidders(
+        result.expired,
+        NotificationType.BID_EXPIRED,
+        result.ad,
+        {
+          title: 'Bid Expired',
+          body: (t) =>
+            `Your bid on "${t}" expired because the seller did not decide in time.`,
+        },
+      );
+      throw new ConflictException(
+        'The decision window for this advertisement has ended.',
+      );
+    }
+
+    const { bid, ad, biddingStatus } = result;
+    const reasonSuffix = trimmedReason ? ` Reason: ${trimmedReason}` : '';
+    this.notify(bid.buyerId, NotificationType.BID_REJECTED, {
+      title: 'Your Bid Was Rejected',
+      body: `Your bid of ${bid.amount} on "${ad.title}" was rejected by the seller.${reasonSuffix}`,
+      ad,
+    });
+
+    return {
+      id: bid.id,
+      adId: bid.adId,
+      amount: bid.amount,
+      status: BidStatus.REJECTED,
+      biddingStatus,
+    };
   }
 
   // ── Withdraw ────────────────────────────────────────────────────────────
@@ -441,7 +558,7 @@ export class BidDecisionsService {
   }
 
   /** Rebuilds highest_* and bid_count from PENDING bids (caller holds the lock). */
-  private async recomputeSnapshot(m: EntityManager, adId: number): Promise<void> {
+  private async recomputeSnapshot(m: EntityManager, adId: number): Promise<number> {
     const [top] = await m.find(Bid, {
       where: { adId, status: BidStatus.PENDING },
       order: { amount: 'DESC', id: 'DESC' },
@@ -457,6 +574,7 @@ export class BidDecisionsService {
         bidCount: count,
       },
     );
+    return count;
   }
 
   private async userName(m: EntityManager, userId: number): Promise<string> {

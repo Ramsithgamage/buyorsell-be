@@ -240,6 +240,169 @@ describe('BidDecisionsService', () => {
     });
   });
 
+  // ── reject ──
+  describe('reject', () => {
+    it('rejects a pending bid while OPEN, promotes the next-highest bid, keeps OPEN, and notifies the bidder', async () => {
+      remaining = [{ id: 30, amount: '120.00' }];
+
+      const res = await service.reject(31, 2);
+
+      expect(res).toEqual({
+        id: 31,
+        adId: 12,
+        amount: '150.00',
+        status: BidStatus.REJECTED,
+        biddingStatus: BiddingStatus.OPEN,
+      });
+      expect(res).not.toHaveProperty('address');
+      expect(updateCalls(Bid)[0][2]).toEqual({ status: BidStatus.REJECTED });
+      expect(updateCalls(AdBidding)).toHaveLength(1);
+      expect(updateCalls(AdBidding)[0][2]).toEqual({
+        highestBidId: 30,
+        highestAmount: '120.00',
+        bidCount: 1,
+      });
+
+      expect(notifications.createNotification).toHaveBeenCalledTimes(1);
+      const call = notifications.createNotification.mock.calls[0];
+      expect(call[0]).toBe(1);
+      expect(call[1]).toBe(NotificationType.BID_REJECTED);
+      expect(call[2]).toBe('Your Bid Was Rejected');
+      expect(call[3]).toBe('Your bid of 150.00 on "Camera" was rejected by the seller.');
+      expect(call.slice(4)).toEqual([undefined, 12, 'camera-1']);
+    });
+
+    it('includes the trimmed rejection reason in the buyer notification when provided', async () => {
+      await service.reject(31, 2, '  Unfamiliar buyer profile  ');
+
+      const call = notifications.createNotification.mock.calls[0];
+      expect(call[3]).toBe(
+        'Your bid of 150.00 on "Camera" was rejected by the seller. Reason: Unfamiliar buyer profile',
+      );
+    });
+
+    it('keeps bidding OPEN when rejecting the only pending bid while OPEN', async () => {
+      remaining = [];
+
+      const res = await service.reject(31, 2);
+
+      expect(res.biddingStatus).toBe(BiddingStatus.OPEN);
+      expect(updateCalls(AdBidding)).toHaveLength(1);
+      expect(updateCalls(AdBidding)[0][2]).toEqual({
+        highestBidId: null,
+        highestAmount: null,
+        bidCount: 0,
+      });
+    });
+
+    it('keeps bidding ENDED when rejecting a bid while ENDED and other pending bids remain', async () => {
+      bidding.status = BiddingStatus.ENDED;
+      bidding.expiresAt = new Date(Date.now() - DAY);
+      bidding.decisionEndsAt = new Date(Date.now() + DAY);
+      remaining = [{ id: 30, amount: '120.00' }];
+
+      const res = await service.reject(31, 2);
+
+      expect(res.biddingStatus).toBe(BiddingStatus.ENDED);
+      expect(updateCalls(AdBidding)).toHaveLength(1);
+      expect(updateCalls(AdBidding)[0][2]).toEqual({
+        highestBidId: 30,
+        highestAmount: '120.00',
+        bidCount: 1,
+      });
+    });
+
+    it('auto-closes bidding (CLOSED) when rejecting the last pending bid while ENDED', async () => {
+      const deadline = new Date(Date.now() + DAY);
+      bidding.status = BiddingStatus.ENDED;
+      bidding.expiresAt = new Date(Date.now() - DAY);
+      bidding.decisionEndsAt = deadline;
+      remaining = [];
+
+      const res = await service.reject(31, 2);
+
+      expect(res.biddingStatus).toBe(BiddingStatus.CLOSED);
+      expect(updateCalls(AdBidding)).toHaveLength(2);
+      expect(updateCalls(AdBidding)[0][2]).toEqual({
+        highestBidId: null,
+        highestAmount: null,
+        bidCount: 0,
+      });
+      expect(updateCalls(AdBidding)[1][2]).toEqual({
+        status: BiddingStatus.CLOSED,
+        decisionEndsAt: deadline,
+      });
+    });
+
+    it('auto-closes bidding when expires_at passed (derived ENDED) and last pending bid is rejected', async () => {
+      bidding.status = BiddingStatus.OPEN;
+      bidding.expiresAt = new Date(Date.now() - DAY);
+      remaining = [];
+
+      const res = await service.reject(31, 2);
+
+      expect(res.biddingStatus).toBe(BiddingStatus.CLOSED);
+      expect(updateCalls(AdBidding)[1][2]).toMatchObject({
+        status: BiddingStatus.CLOSED,
+      });
+    });
+
+    it('404s for an unknown bid', async () => {
+      bidRepo.findOne.mockResolvedValue(null);
+      await expect(service.reject(999, 2)).rejects.toThrow(NotFoundException);
+    });
+
+    it('403s for a non-owner and updates nothing', async () => {
+      await expect(service.reject(31, 99)).rejects.toThrow(ForbiddenException);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(notifications.createNotification).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      BidStatus.ACCEPTED,
+      BidStatus.REJECTED,
+      BidStatus.OUTDATED,
+      BidStatus.WITHDRAWN,
+      BidStatus.EXPIRED,
+    ])('409s when the bid is %s', async (status) => {
+      bid.status = status;
+      await expect(service.reject(31, 2)).rejects.toThrow(ConflictException);
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it.each([BiddingStatus.ACCEPTED, BiddingStatus.CLOSED])(
+      '409s when bidding is already %s',
+      async (status) => {
+        bidding.status = status;
+        await expect(service.reject(31, 2)).rejects.toThrow(ConflictException);
+        expect(manager.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('after the decision window: lapses pending bids, notifies them, and 409s', async () => {
+      bidding.status = BiddingStatus.ENDED;
+      bidding.expiresAt = new Date(Date.now() - 9 * DAY);
+      bidding.decisionEndsAt = new Date(Date.now() - 2 * DAY);
+      pendingOthers = [
+        { id: 30, buyerId: 8 },
+        { id: 31, buyerId: 1 },
+      ];
+
+      await expect(service.reject(31, 2)).rejects.toThrow(ConflictException);
+
+      expect(updateCalls(Bid)[0][2]).toEqual({ status: BidStatus.EXPIRED });
+      expect(updateCalls(AdBidding)[0][2]).toMatchObject({
+        status: BiddingStatus.CLOSED,
+      });
+      expect(notified()).toEqual(
+        expect.arrayContaining([
+          [8, NotificationType.BID_EXPIRED],
+          [1, NotificationType.BID_EXPIRED],
+        ]),
+      );
+    });
+  });
+
   // ── withdraw ──
   describe('withdraw', () => {
     it('withdraws and promotes the next-highest bid in the snapshot', async () => {

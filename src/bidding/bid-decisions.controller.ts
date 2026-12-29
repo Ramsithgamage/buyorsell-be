@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
@@ -27,8 +28,10 @@ import {
   AcceptBidResponseDto,
   PaginatedMyBidsDto,
   PaginatedSellerBidsDto,
+  RejectBidResponseDto,
 } from './dto/bid-views.dto';
 import { GetAdBidsDto, GetMyBidsDto } from './dto/get-bids.dto';
+import { RejectBidDto } from './dto/reject-bid.dto';
 
 /** Seller-side routes under /advertisements/:adId. */
 @ApiTags('Bidding')
@@ -105,6 +108,25 @@ export class BidDecisionsController {
     @CurrentUser() user: JwtPayload,
   ): Promise<AcceptBidResponseDto> {
     return this.decisions.accept(id, user.sub!);
+  }
+
+  @Patch(':id/reject')
+  @ApiParam({ name: 'id', type: Number })
+  @ApiOperation({
+    summary: 'Reject a pending bid (seller)',
+    description:
+      'Allowed while bidding is OPEN, or ENDED within the decision window. Recomputes the highest pending bid, notifies the bidder (with optional reason), and auto-closes bidding if ENDED with no pending bids left.',
+  })
+  @ApiResponse({ status: 200, type: RejectBidResponseDto })
+  @ApiResponse({ status: 403, description: 'Not the ad owner' })
+  @ApiResponse({ status: 404, description: 'Bid not found' })
+  @ApiResponse({ status: 409, description: 'Bid not PENDING, already decided, or window ended' })
+  reject(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RejectBidDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<RejectBidResponseDto> {
+    return this.decisions.reject(id, user.sub!, dto?.reason);
   }
 
   @Patch(':id/withdraw')

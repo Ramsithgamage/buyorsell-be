@@ -63,3 +63,17 @@ export class AcceptBidResponseDto {
   @ApiProperty({ example: 77, description: 'ID of the auto-created order.' })
   orderId!: number;
 }
+
+export class RejectBidResponseDto {
+  @ApiProperty({ example: 31 }) id!: number;
+  @ApiProperty({ example: 12 }) adId!: number;
+  @ApiProperty({ example: '520.00' }) amount!: string;
+  @ApiProperty({ enum: BidStatus, example: BidStatus.REJECTED })
+  status!: BidStatus;
+  @ApiProperty({
+    enum: BiddingStatus,
+    description:
+      'Effective bidding status after rejection (auto-closes if ENDED with 0 pending bids remaining).',
+  })
+  biddingStatus!: BiddingStatus;
+}
