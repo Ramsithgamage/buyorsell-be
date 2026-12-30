@@ -4,6 +4,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { WishlistService } from './wishlist.service';
 import { WishlistItem } from './entities/wishlist-item.entity';
 import { Advertisement } from '../advertisements/entities/advertisement.entity';
+import { BiddingStatus } from '../common/enums/bidding-status.enum';
 
 describe('WishlistService', () => {
   let service: WishlistService;
@@ -113,6 +114,37 @@ describe('WishlistService', () => {
         currentPage: 2,
       });
       expect(res.data[0].advertisement.isActive).toBe(false);
+    });
+
+    it('joins bidding relation and serializes isSold when a bid was accepted', async () => {
+      wishlistRepo.findAndCount.mockResolvedValue([
+        [
+          {
+            id: 2,
+            advertisementId: 9,
+            createdAt: new Date(),
+            advertisement: {
+              id: 9,
+              title: 'Camera',
+              price: 500,
+              isActive: true,
+              bidding: { status: BiddingStatus.ACCEPTED },
+            },
+          },
+        ],
+        1,
+      ]);
+
+      const res = await service.findAll(1, { page: 1, limit: 12 });
+
+      expect(wishlistRepo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          relations: {
+            advertisement: { user: true, category: true, bidding: true },
+          },
+        }),
+      );
+      expect(res.data[0].advertisement.isSold).toBe(true);
     });
   });
 });

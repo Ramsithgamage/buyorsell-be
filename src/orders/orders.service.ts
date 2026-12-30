@@ -162,6 +162,11 @@ export class OrdersService {
     if (order.buyerId !== buyerId) {
       throw new ForbiddenException('You did not place this order.');
     }
+    if (order.bidId !== null && order.bidId !== undefined) {
+      throw new BadRequestException(
+        'Orders created from an accepted bid cannot be cancelled.',
+      );
+    }
     if (order.status !== OrderStatus.PENDING) {
       throw new BadRequestException(
         `Only PENDING orders can be cancelled. Current status: ${order.status}.`,

@@ -109,7 +109,10 @@ export class OrdersController {
   @ApiOperation({ summary: 'Cancel a PENDING order (buyer only)' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, type: OrderResponseDto })
-  @ApiResponse({ status: 400, description: 'Order is not in PENDING status' })
+  @ApiResponse({
+    status: 400,
+    description: 'Order is not in PENDING status or was created from an accepted bid',
+  })
   @ApiResponse({ status: 403, description: 'Not the buyer of this order' })
   @ApiResponse({ status: 404, description: 'Order not found' })
   async cancel(

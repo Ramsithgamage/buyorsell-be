@@ -145,4 +145,15 @@ describe('OrdersService – notification deep-link args', () => {
     ).rejects.toThrow(BadRequestException);
     expect(orderRepo.save).not.toHaveBeenCalled();
   });
+
+  it('cancel() blocks cancelling an order automatically created from an accepted bid', async () => {
+    orderRepo.findOne.mockResolvedValue({
+      ...fullOrder(OrderStatus.PENDING),
+      bidId: 31,
+    });
+
+    await expect(service.cancel(7, 1)).rejects.toThrow(BadRequestException);
+    expect(orderRepo.save).not.toHaveBeenCalled();
+    expect(notifications.createNotification).not.toHaveBeenCalled();
+  });
 });

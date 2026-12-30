@@ -79,7 +79,7 @@ export class WishlistService {
 
     const [items, totalItems] = await this.wishlistRepository.findAndCount({
       where: { userId },
-      relations: { advertisement: { user: true, category: true } },
+      relations: { advertisement: { user: true, category: true, bidding: true } },
       order: { createdAt: 'DESC', id: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
