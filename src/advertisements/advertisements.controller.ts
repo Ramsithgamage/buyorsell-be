@@ -40,7 +40,10 @@ import { CreateAdDto } from './dto/create-ad.dto';
 import { UpdateAdDto } from './dto/update-ad.dto';
 import { AdResponseDto, AdDetailResponseDto } from './dto/ad-response.dto';
 import { GetAdvertisementsDto } from './dto/get-advertisements.dto';
-import { PaginatedAdResponseDto } from './dto/paginated-ad-response.dto';
+import {
+  PaginatedAdResponseDto,
+  PaginatedBiddingAdResponseDto,
+} from './dto/paginated-ad-response.dto';
 
 @ApiTags('Advertisements')
 @Controller('advertisements')
@@ -59,7 +62,11 @@ export class AdvertisementsController {
     // list is returned for every search.
     const normalizedQ = (query.q ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
     const qPart = normalizedQ ? `_q_${encodeURIComponent(normalizedQ)}` : '';
-    return `${this.CACHE_PREFIX}${catPart}${qPart}_p_${query.page ?? 1}_l_${query.limit ?? 10}`;
+    const bidPart =
+      query.biddingEnabled !== undefined
+        ? `_bid_${query.biddingEnabled}`
+        : '';
+    return `${this.CACHE_PREFIX}${catPart}${qPart}${bidPart}_p_${query.page ?? 1}_l_${query.limit ?? 10}`;
   }
 
   private async evictCache(): Promise<void> {
@@ -101,6 +108,31 @@ export class AdvertisementsController {
 
     await this.cacheManager.set(cacheKey, paginatedResponse);
     return paginatedResponse;
+  }
+
+  @Get('bidding')
+  @ApiOperation({
+    summary:
+      'Get active advertisements currently OPEN for bidding (with live bidding summary)',
+  })
+  @ApiResponse({ status: 200, type: PaginatedBiddingAdResponseDto })
+  async findOpenBidding(
+    @Query() query: GetAdvertisementsDto,
+  ): Promise<PaginatedBiddingAdResponseDto> {
+    const { data, total } = await this.adsService.findOpenBidding(query);
+    const limit = query.limit ?? 10;
+    const totalPages = Math.ceil(total / limit);
+
+    return {
+      data: plainToInstance(AdDetailResponseDto, data),
+      meta: {
+        totalItems: total,
+        itemCount: data.length,
+        itemsPerPage: limit,
+        totalPages,
+        currentPage: query.page ?? 1,
+      },
+    };
   }
 
   @Get('slug/:slug')

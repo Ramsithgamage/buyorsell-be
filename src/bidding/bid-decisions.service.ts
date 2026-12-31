@@ -292,6 +292,9 @@ export class BidDecisionsService {
     }
 
     const { bid, ad, biddingStatus } = result;
+    if (biddingStatus === BiddingStatus.CLOSED) {
+      await this.evictAdCache();
+    }
     const reasonSuffix = trimmedReason ? ` Reason: ${trimmedReason}` : '';
     this.notify(bid.buyerId, NotificationType.BID_REJECTED, {
       title: 'Your Bid Was Rejected',
@@ -413,6 +416,7 @@ export class BidDecisionsService {
       );
     }
 
+    await this.evictAdCache();
     this.notifyBidders(result.rejected, NotificationType.BID_REJECTED, result.ad, {
       title: 'Bid Not Selected',
       body: (t) => `The seller closed bidding on "${t}".`,

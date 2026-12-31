@@ -2,9 +2,13 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
@@ -51,6 +55,7 @@ export class BiddingService {
     private readonly biddingRepository: Repository<AdBidding>,
     private readonly dataSource: DataSource,
     private readonly configService: ConfigService,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cacheManager?: Cache,
   ) {}
 
   private get decisionWindowDays(): number {
@@ -229,6 +234,12 @@ export class BiddingService {
       existing.expiresAt = config.expiresAt;
       return manager.save(existing);
     });
+
+    try {
+      await this.cacheManager?.clear();
+    } catch {
+      // Cache eviction must never fail an already-committed config change.
+    }
 
     return this.toSummary(saved, new Date());
   }

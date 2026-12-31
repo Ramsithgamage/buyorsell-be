@@ -6,9 +6,12 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  ValidationPipe,
 } from '@nestjs/common';
 import { AdvertisementsService } from './advertisements.service';
 import { Advertisement } from './entities/advertisement.entity';
+import { GetAdvertisementsDto } from './dto/get-advertisements.dto';
+import { BiddingStatus } from '../common/enums/bidding-status.enum';
 import { CategoriesService } from '../categories/categories.service';
 import { BiddingService } from '../bidding/bidding.service';
 import { BiddingCleanupService } from '../bidding/bidding-cleanup.service';
@@ -340,6 +343,79 @@ describe('AdvertisementsService', () => {
       await expect(service.update(1, dto, 1)).rejects.toThrow(
         ForbiddenException,
       );
+    });
+  });
+
+  describe('findAll & findOpenBidding filtering', () => {
+    let qb: any;
+
+    beforeEach(() => {
+      qb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      };
+      adRepository.createQueryBuilder.mockReturnValue(qb);
+    });
+
+    it('findAll without biddingEnabled does not filter on bidding.adId', async () => {
+      await service.findAll({ page: 1, limit: 10 });
+      expect(qb.andWhere).not.toHaveBeenCalled();
+    });
+
+    it('findAll with biddingEnabled: true filters for bidding.adId IS NOT NULL', async () => {
+      await service.findAll({ page: 1, limit: 10, biddingEnabled: true });
+      expect(qb.andWhere).toHaveBeenCalledWith('bidding.adId IS NOT NULL');
+    });
+
+    it('findAll with biddingEnabled: false filters for bidding.adId IS NULL', async () => {
+      await service.findAll({ page: 1, limit: 10, biddingEnabled: false });
+      expect(qb.andWhere).toHaveBeenCalledWith('bidding.adId IS NULL');
+    });
+
+    it('findOpenBidding filters for OPEN status and non-expired deadline', async () => {
+      const now = new Date('2026-12-30T12:00:00.000Z');
+      await service.findOpenBidding({ page: 1, limit: 6 }, now);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('bidding.adId IS NOT NULL');
+      expect(qb.andWhere).toHaveBeenCalledWith('bidding.status = :openStatus', {
+        openStatus: BiddingStatus.OPEN,
+      });
+      // Third andWhere is the Brackets(expiresAt IS NULL OR expiresAt > :now)
+      expect(qb.andWhere).toHaveBeenCalledTimes(3);
+    });
+
+    it('GetAdvertisementsDto transforms "true"/"false" strings and rejects invalid values', async () => {
+      const pipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      });
+
+      await expect(
+        pipe.transform(
+          { biddingEnabled: 'false' },
+          { type: 'query', metatype: GetAdvertisementsDto },
+        ),
+      ).resolves.toMatchObject({ biddingEnabled: false });
+
+      await expect(
+        pipe.transform(
+          { biddingEnabled: 'true' },
+          { type: 'query', metatype: GetAdvertisementsDto },
+        ),
+      ).resolves.toMatchObject({ biddingEnabled: true });
+
+      await expect(
+        pipe.transform(
+          { biddingEnabled: 'invalid' },
+          { type: 'query', metatype: GetAdvertisementsDto },
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 

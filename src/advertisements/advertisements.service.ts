@@ -20,6 +20,7 @@ import { CategoriesService } from '../categories/categories.service';
 import { BiddingService } from '../bidding/bidding.service';
 import { BiddingCleanupService } from '../bidding/bidding-cleanup.service';
 import { GetAdvertisementsDto } from './dto/get-advertisements.dto';
+import { BiddingStatus } from '../common/enums/bidding-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
@@ -171,6 +172,24 @@ export class AdvertisementsService {
   async findAll(
     dto: GetAdvertisementsDto,
   ): Promise<{ data: Advertisement[]; total: number }> {
+    return this.queryActiveAds(dto, { mode: 'all' });
+  }
+
+  /**
+   * Returns active advertisements that are currently OPEN for bidding
+   * (bidding enabled, status = OPEN, and not past expiresAt).
+   */
+  async findOpenBidding(
+    dto: GetAdvertisementsDto,
+    now: Date = new Date(),
+  ): Promise<{ data: Advertisement[]; total: number }> {
+    return this.queryActiveAds(dto, { mode: 'open-bidding', now });
+  }
+
+  private async queryActiveAds(
+    dto: GetAdvertisementsDto,
+    filter: { mode: 'all' } | { mode: 'open-bidding'; now: Date },
+  ): Promise<{ data: Advertisement[]; total: number }> {
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 10;
     const skip = (page - 1) * limit;
@@ -182,6 +201,26 @@ export class AdvertisementsService {
       .leftJoinAndSelect('ad.bidding', 'bidding')
       .where('ad.isActive = :isActive', { isActive: true })
       .orderBy('ad.createdAt', 'DESC');
+
+    if (filter.mode === 'open-bidding') {
+      query
+        .andWhere('bidding.adId IS NOT NULL')
+        .andWhere('bidding.status = :openStatus', {
+          openStatus: BiddingStatus.OPEN,
+        })
+        .andWhere(
+          new Brackets((qb) => {
+            qb.where('bidding.expiresAt IS NULL').orWhere(
+              'bidding.expiresAt > :now',
+              { now: filter.now },
+            );
+          }),
+        );
+    } else if (dto.biddingEnabled === true) {
+      query.andWhere('bidding.adId IS NOT NULL');
+    } else if (dto.biddingEnabled === false) {
+      query.andWhere('bidding.adId IS NULL');
+    }
 
     if (dto.categoryId) {
       // Include ads posted under any sub-category of the selected category

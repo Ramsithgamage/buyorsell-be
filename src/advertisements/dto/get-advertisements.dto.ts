@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsOptional,
   IsInt,
   Min,
@@ -39,4 +40,19 @@ export class GetAdvertisementsDto {
   @IsString()
   @MaxLength(100)
   q?: string;
+
+  @ApiProperty({
+    example: true,
+    required: false,
+    description:
+      'Filter by bidding configuration: true = only bidding-enabled ads; false = only non-bidding ads.',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean()
+  biddingEnabled?: boolean;
 }

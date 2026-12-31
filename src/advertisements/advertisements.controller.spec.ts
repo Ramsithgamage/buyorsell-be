@@ -16,6 +16,7 @@ describe('AdvertisementsController', () => {
 
   const mockAdsService = () => ({
     findAll: jest.fn(),
+    findOpenBidding: jest.fn(),
     findOne: jest.fn(),
     findBySlug: jest.fn(),
     create: jest.fn(),
@@ -105,6 +106,69 @@ describe('AdvertisementsController', () => {
         'advertisements_list_cat_3_q_iphone%2013_p_1_l_10',
       );
       expect(service.findAll).toHaveBeenCalledWith(query);
+    });
+
+    it('should include biddingEnabled in the cache key when specified', async () => {
+      cacheManager.get.mockResolvedValue(null);
+      service.findAll.mockResolvedValue({ data: [], total: 0 });
+
+      const query: GetAdvertisementsDto = {
+        page: 1,
+        limit: 24,
+        biddingEnabled: false,
+      };
+      await controller.findAll(query);
+      expect(cacheManager.get).toHaveBeenCalledWith(
+        'advertisements_list_bid_false_p_1_l_24',
+      );
+      expect(service.findAll).toHaveBeenCalledWith(query);
+    });
+  });
+
+  describe('findOpenBidding', () => {
+    it('returns paginated open-bidding ads with live biddingSummary without using list cache', async () => {
+      service.findOpenBidding.mockResolvedValue({
+        data: [
+          {
+            id: 42,
+            title: 'Auction Camera',
+            slug: 'auction-camera-1',
+            price: 500,
+            isActive: true,
+            bidding: {
+              adId: 42,
+              status: 'OPEN',
+              minPrice: '300.00',
+              minIncrement: '10.00',
+              expiresAt: null,
+              decisionEndsAt: null,
+              bidCount: 2,
+              highestAmount: '350.00',
+            },
+          } as unknown as Advertisement,
+        ],
+        total: 1,
+      });
+
+      const res = await controller.findOpenBidding({ page: 1, limit: 6 });
+
+      expect(cacheManager.get).not.toHaveBeenCalled();
+      expect(cacheManager.set).not.toHaveBeenCalled();
+      expect(service.findOpenBidding).toHaveBeenCalledWith({ page: 1, limit: 6 });
+      expect(res.meta).toEqual({
+        totalItems: 1,
+        itemCount: 1,
+        itemsPerPage: 6,
+        totalPages: 1,
+        currentPage: 1,
+      });
+      expect(res.data[0].biddingEnabled).toBe(true);
+      expect(res.data[0].biddingSummary).toMatchObject({
+        adId: 42,
+        status: 'OPEN',
+        highestAmount: '350.00',
+        minimumNextBid: '360.00',
+      });
     });
   });
 

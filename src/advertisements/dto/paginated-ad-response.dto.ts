@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Expose, Type } from 'class-transformer';
-import { AdResponseDto } from './ad-response.dto';
+import { AdDetailResponseDto, AdResponseDto } from './ad-response.dto';
 
 export class PaginationMetaDto {
   @ApiProperty({ example: 100 })
@@ -29,6 +29,18 @@ export class PaginatedAdResponseDto {
   @Expose()
   @Type(() => AdResponseDto)
   data!: AdResponseDto[];
+
+  @ApiProperty({ type: PaginationMetaDto })
+  @Expose()
+  @Type(() => PaginationMetaDto)
+  meta!: PaginationMetaDto;
+}
+
+export class PaginatedBiddingAdResponseDto {
+  @ApiProperty({ type: [AdDetailResponseDto] })
+  @Expose()
+  @Type(() => AdDetailResponseDto)
+  data!: AdDetailResponseDto[];
 
   @ApiProperty({ type: PaginationMetaDto })
   @Expose()
