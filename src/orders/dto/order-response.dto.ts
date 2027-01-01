@@ -80,6 +80,10 @@ export class OrderResponseDto {
   @Expose()
   bidId!: number | null;
 
+  @ApiProperty({ example: 4, nullable: true, description: 'Cart checkout batch that created this order.' })
+  @Expose()
+  orderGroupId!: number | null;
+
   @ApiProperty({ example: '2026-10-22T10:00:00.000Z' })
   @Expose()
   createdAt!: Date;

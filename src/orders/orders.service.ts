@@ -13,7 +13,7 @@ import { AdBidding } from '../bidding/entities/ad-bidding.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { GetOrdersDto } from './dto/get-orders.dto';
 import { OrderStatus } from '../common/enums/order-status.enum';
-import { fromCents, toCents } from '../common/utils/money';
+import { assertOrderable, buildOrderFields } from './order-rules';
 import { PaginatedOrderResponseDto } from './dto/order-response.dto';
 import { plainToInstance } from 'class-transformer';
 import { OrderResponseDto } from './dto/order-response.dto';
@@ -46,39 +46,13 @@ export class OrdersService {
     if (!ad) {
       throw new NotFoundException(`Advertisement with ID ${dto.adId} not found.`);
     }
-    if (!ad.isActive) {
-      throw new BadRequestException('This advertisement is no longer active.');
-    }
-    if (ad.userId === buyerId) {
-      throw new ForbiddenException('You cannot place an order on your own advertisement.');
-    }
-    // Bid-enabled ads are sold only through accepted bids.
-    if (await this.biddingRepository.exists({ where: { adId: ad.id } })) {
-      throw new BadRequestException(
-        'This advertisement is sold through bidding. Place a bid instead of ordering directly.',
-      );
-    }
-    if (ad.price === null || ad.price === undefined) {
-      throw new BadRequestException(
-        'This advertisement does not have a direct-order price.',
-      );
-    }
+    await assertOrderable(ad, buyerId, () =>
+      this.biddingRepository.exists({ where: { adId: ad.id } }),
+    );
 
-    const rawPrice = ad.price as number | string;
-    const unitPriceStr =
-      typeof rawPrice === 'string' ? rawPrice.trim() : rawPrice.toFixed(2);
-    const totalPrice = fromCents(toCents(unitPriceStr) * BigInt(dto.quantity));
-
-    const order = this.orderRepository.create({
-      adId: dto.adId,
-      buyerId,
-      sellerId: ad.userId,
-      quantity: dto.quantity,
-      price: totalPrice,
-      address: dto.address,
-      message: dto.message ?? null,
-      status: OrderStatus.PENDING,
-    });
+    const order = this.orderRepository.create(
+      buildOrderFields(ad, buyerId, dto.quantity, dto.address, dto.message),
+    );
 
     const saved = await this.orderRepository.save(order);
 

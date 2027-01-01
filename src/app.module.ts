@@ -20,6 +20,7 @@ import { OrdersModule } from './orders/orders.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WishlistModule } from './wishlist/wishlist.module';
 import { BiddingModule } from './bidding/bidding.module';
+import { CartModule } from './cart/cart.module';
 
 @Module({
   imports: [
@@ -100,6 +101,7 @@ import { BiddingModule } from './bidding/bidding.module';
     NotificationsModule,
     WishlistModule,
     BiddingModule,
+    CartModule,
   ],
   controllers: [AppController],
   providers: [AppService],

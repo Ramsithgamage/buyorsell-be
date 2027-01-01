@@ -12,11 +12,13 @@ import { Expose } from 'class-transformer';
 import { Advertisement } from '../../advertisements/entities/advertisement.entity';
 import { User } from '../../users/entities/user.entity';
 import { OrderStatus } from '../../common/enums/order-status.enum';
+import { OrderGroup } from './order-group.entity';
 
 @Entity('orders')
 @Index('idx_orders_seller_status', ['sellerId', 'status'])
 @Index('idx_orders_buyer_status', ['buyerId', 'status'])
 @Index('idx_orders_ad', ['adId'])
+@Index('idx_orders_group', ['orderGroupId'])
 export class Order {
   @Expose()
   @PrimaryGeneratedColumn()
@@ -87,6 +89,18 @@ export class Order {
   @Expose()
   @Column({ name: 'bid_id', type: 'int', nullable: true, unique: true })
   bidId!: number | null;
+
+  /** Checkout batch that produced this order; NULL for direct/bid orders. */
+  @Expose()
+  @Column({ name: 'order_group_id', type: 'int', nullable: true })
+  orderGroupId!: number | null;
+
+  @ManyToOne(() => OrderGroup, (group) => group.orders, {
+    onDelete: 'SET NULL',
+    nullable: true,
+  })
+  @JoinColumn({ name: 'order_group_id' })
+  orderGroup?: OrderGroup | null;
 
   // ── Timestamps ───────────────────────────────────────────────
 
