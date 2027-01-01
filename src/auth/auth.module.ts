@@ -13,6 +13,7 @@ import { JwtGuestStrategy } from './strategies/jwt-guest.strategy';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { TokenService } from './services/token.service';
+import { CartModule } from '../cart/cart.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { TokenService } from './services/token.service';
     UsersModule,
     VerificationModule,
     GuestSessionModule,
+    CartModule,
     JwtModule.register({}),
   ],
 

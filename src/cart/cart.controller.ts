@@ -3,16 +3,25 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
   ParseIntPipe,
   Patch,
   Post,
+  Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { parseIdempotencyKey } from '../common/utils/idempotency';
+import { CartCheckoutService } from './cart-checkout.service';
+import { CheckoutDto, CheckoutResponseDto } from './dto/checkout.dto';
 import {
   ApiBearerAuth,
+  ApiHeader,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -30,7 +39,10 @@ import { CartCountResponseDto, CartResponseDto } from './dto/cart-response.dto';
 @UseGuards(CartOwnerGuard)
 @ApiBearerAuth()
 export class CartController {
-  constructor(private readonly cartService: CartService) {}
+  constructor(
+    private readonly cartService: CartService,
+    private readonly checkoutService: CartCheckoutService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -92,6 +104,47 @@ export class CartController {
     @Param('adId', ParseIntPipe) adId: number,
   ): Promise<void> {
     await this.cartService.removeItem(owner, adId);
+  }
+
+  @Post('checkout')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      '8-64 chars (letters, digits, "_" or "-"). A retry with the same key and body returns the original result (200, Idempotent-Replayed: true).',
+  })
+  @ApiOperation({
+    summary:
+      'Check out the whole cart: one order group, one PENDING order per line (USER only)',
+  })
+  @ApiResponse({ status: 201, type: CheckoutResponseDto })
+  @ApiResponse({ status: 200, type: CheckoutResponseDto, description: 'Replay of an earlier identical request' })
+  @ApiResponse({ status: 400, description: 'Empty cart, invalid input or missing Idempotency-Key' })
+  @ApiResponse({ status: 401, description: 'Guests must sign in first' })
+  @ApiResponse({ status: 409, description: 'Items unavailable or prices changed (nothing is ordered)' })
+  @ApiResponse({ status: 422, description: 'Idempotency-Key reused with a different request' })
+  async checkout(
+    @CartOwner() owner: CartOwnerRef,
+    @Body() dto: CheckoutDto,
+    @Headers('idempotency-key') rawKey: string | string[] | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CheckoutResponseDto> {
+    if (owner.kind === 'guest') {
+      throw new UnauthorizedException('Sign in to check out.');
+    }
+    const key = parseIdempotencyKey(rawKey);
+    const { result, replayed } = await this.checkoutService.checkout(
+      owner.userId,
+      dto,
+      key,
+    );
+    if (replayed) {
+      res.status(HttpStatus.OK);
+      res.setHeader('Idempotent-Replayed', 'true');
+    }
+    return result;
   }
 
   @Delete()

@@ -7,6 +7,7 @@ import { TokenService } from './services/token.service';
 import { UsersService } from '../users/users.service';
 import { GuestSessionService } from '../guest-session/guest-session.service';
 import { VerificationService } from '../verification/verification.service';
+import { CartMergeService } from '../cart/cart-merge.service';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -21,6 +22,7 @@ describe('AuthService', () => {
     findByEmail: jest.fn(),
     updateRefreshToken: jest.fn(),
   };
+  const cartMergeService = { mergeGuestCart: jest.fn() };
   const tokenService = {
     generateAccessToken: jest.fn().mockResolvedValue('access'),
     generateRefreshToken: jest.fn().mockResolvedValue('refresh'),
@@ -49,6 +51,7 @@ describe('AuthService', () => {
         { provide: VerificationService, useValue: {} },
         { provide: TokenService, useValue: tokenService },
         { provide: MailerService, useValue: { sendMail: jest.fn() } },
+        { provide: CartMergeService, useValue: cartMergeService },
       ],
     }).compile();
 
@@ -97,6 +100,39 @@ describe('AuthService', () => {
       ];
       expect(stored).not.toBe('refresh');
       await expect(bcrypt.compare('refresh', stored)).resolves.toBe(true);
+    });
+  });
+
+  describe('login cart merge', () => {
+    const dto = { email: 'john@example.com', password: 'P@ssw0rd123!' };
+
+    it('merges the guest cart for USER logins and reports the result', async () => {
+      usersService.findByEmail.mockResolvedValue(await makeUser());
+      cartMergeService.mergeGuestCart.mockResolvedValue({
+        merged: 2,
+        skipped: [],
+      });
+      const result = await service.login(dto, 'guest-1');
+      expect(cartMergeService.mergeGuestCart).toHaveBeenCalledWith('guest-1', 1);
+      expect(result.cartMerge).toEqual({ merged: 2, skipped: [] });
+    });
+
+    it('still logs in when the merge throws', async () => {
+      usersService.findByEmail.mockResolvedValue(await makeUser());
+      cartMergeService.mergeGuestCart.mockRejectedValue(new Error('db down'));
+      const result = await service.login(dto, 'guest-1');
+      expect(result.accessToken).toBe('access');
+      expect(result.cartMerge).toBeUndefined();
+    });
+
+    it('does not merge without a guest id or for non-USER roles', async () => {
+      usersService.findByEmail.mockResolvedValue(await makeUser());
+      await service.login(dto);
+      usersService.findByEmail.mockResolvedValue(
+        await makeUser({ role: UserRole.VENDOR }),
+      );
+      await service.login(dto, 'guest-1');
+      expect(cartMergeService.mergeGuestCart).not.toHaveBeenCalled();
     });
   });
 

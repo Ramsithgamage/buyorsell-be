@@ -19,4 +19,15 @@ export class LoginResponseDto {
     description: 'JWT Refresh Token valid for 7 days',
   })
   refreshToken!: string;
+
+  @ApiProperty({
+    required: false,
+    example: { merged: 2, skipped: [{ adId: 9, reason: 'OWN_AD' }] },
+    description:
+      'Present when a guest cart was merged into the buyer cart at login. Lines skipped: OWN_AD or CART_FULL.',
+  })
+  cartMerge?: {
+    merged: number;
+    skipped: { adId: number; reason: 'OWN_AD' | 'CART_FULL' }[];
+  };
 }

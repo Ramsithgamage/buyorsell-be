@@ -7,6 +7,11 @@ import { CreateUserDto } from '../users/dto/create-user.dto';
 import { RegisterVendorDto } from '../users/dto/register-vendor.dto';
 import { User } from '../users/entities/user.entity';
 import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
+import {
+  CartMergeResult,
+  CartMergeService,
+} from '../cart/cart-merge.service';
 import { GuestSessionService } from '../guest-session/guest-session.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as crypto from 'crypto';
@@ -26,6 +31,8 @@ import {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly configService: ConfigService,
@@ -33,6 +40,7 @@ export class AuthService {
     private readonly verificationService: VerificationService,
     private readonly tokenService: TokenService,
     private readonly mailerService: MailerService,
+    private readonly cartMergeService: CartMergeService,
   ) {}
 
   async register(createUserDto: CreateUserDto) {
@@ -191,7 +199,7 @@ export class AuthService {
     };
   }
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, guestId?: string) {
     const user = await this.usersService.findByEmail(loginDto.email);
 
     if (!user) {
@@ -229,7 +237,21 @@ export class AuthService {
 
     await this.usersService.updateRefreshToken(user.id, hashedRefreshToken);
 
+    // Fold the guest cart into the buyer's canonical cart. Never blocks login.
+    let cartMerge: CartMergeResult | undefined;
+    if (guestId && user.role === UserRole.USER) {
+      try {
+        cartMerge = await this.cartMergeService.mergeGuestCart(guestId, user.id);
+      } catch (err) {
+        this.logger.error(
+          `Guest cart merge failed for user ${user.id}`,
+          err instanceof Error ? err.stack : String(err),
+        );
+      }
+    }
+
     return {
+      cartMerge,
       user: {
         id: user.id,
         firstName: user.firstName,

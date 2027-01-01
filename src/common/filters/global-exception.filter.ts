@@ -19,6 +19,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
+    // Optional machine-readable extras (e.g. cart checkout errors).
+    let extras: { code?: string; details?: unknown } = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -26,6 +28,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
         const resMessage = (exceptionResponse as any).message;
+        const { code, details } = exceptionResponse as any;
+        if (typeof code === 'string') extras = { code, details };
         if (resMessage) {
           message = Array.isArray(resMessage)
             ? resMessage.join(', ')
@@ -59,6 +63,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       success: false,
       message,
       statusCode: status,
+      ...extras,
     });
   }
 }

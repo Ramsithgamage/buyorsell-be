@@ -16,6 +16,7 @@ import { GuestTokenGuard } from './guards/guest-token.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
+import { CurrentGuestId } from './decorators/current-guest.decorator';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
@@ -180,11 +181,14 @@ export class AuthController {
   async login(
     @Body()
     loginDto: LoginDto,
+    @CurrentGuestId()
+    guestId?: string,
   ): Promise<LoginResponseDto> {
-    const result = await this.authService.login(loginDto);
+    const result = await this.authService.login(loginDto, guestId);
     const response = new LoginResponseDto();
     response.accessToken = result.accessToken;
     response.refreshToken = result.refreshToken;
+    response.cartMerge = result.cartMerge;
     response.user = {
       id: result.user.id,
       firstName: result.user.firstName,
