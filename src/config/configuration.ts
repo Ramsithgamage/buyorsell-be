@@ -71,6 +71,10 @@ export const validationSchema = Joi.object({
   BIDDING_DECISION_WINDOW_DAYS: Joi.number().integer().min(1).max(90).default(7),
   // Furthest-out expires_at a seller may set, in days from now.
   BIDDING_MAX_DURATION_DAYS: Joi.number().integer().min(1).max(365).default(90),
+
+  // Cart Configuration
+  // Max distinct advertisements (lines) per cart.
+  CART_MAX_ITEMS: Joi.number().integer().min(1).max(200).default(50),
 }).unknown(true);
 
 export interface EnvironmentVariables {
@@ -108,4 +112,7 @@ export interface EnvironmentVariables {
   // Bidding
   BIDDING_DECISION_WINDOW_DAYS: number;
   BIDDING_MAX_DURATION_DAYS: number;
+
+  // Cart
+  CART_MAX_ITEMS: number;
 }
